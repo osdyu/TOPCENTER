@@ -40,7 +40,14 @@ async function load(){
     const m=Math.floor((Date.now()-new Date(x.started_at))/60000),late=Date.now()-new Date(x.started_at)>x.allowed_seconds*1000;
     box.append(el('div',(admin?x.profiles.full_name+' – '+x.profiles.employee_no+': ':'')+T[x.break_type][0]+'، '+m+' من '+x.allowed_seconds/60+' دقيقة'+(late?' (متأخر)':''),'card'+(late?' late':'')));
   }
-  if(admin){if(!open.length)box.append(el('p','ما فيه أحد في البريك'))}
+  if(admin){
+    if(!open.length)box.append(el('p','ما فيه أحد في البريك'));
+    const act=(label,fn,x)=>btn(label,async()=>confirm(label+'؟ '+x.profiles.full_name)?db.rpc(fn,{p_id:x.id}):{});
+    for(const x of open)box.append(act('إنهاء بريك '+x.profiles.full_name,'admin_end_break',x),act('إلغاء بريك '+x.profiles.full_name+' (ضغط بالغلط)','admin_cancel_break',x));
+    const done=q.data.filter(x=>x.returned_at&&x.workday===workday());
+    if(done.length)box.append(el('h3','بريكات اليوم المنتهية'));
+    for(const x of done)box.append(act('فتح '+T[x.break_type][0]+' مرة ثانية لـ '+x.profiles.full_name,'admin_cancel_break',x));
+  }
   else if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
   else for(const [k,[n,d]] of Object.entries(T)){
     const used=q.data.some(x=>x.employee_id===me.id&&x.workday===workday()&&x.break_type===k);

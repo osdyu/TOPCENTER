@@ -131,9 +131,9 @@ async function load(){
   }
 }
 function visibleStaff(){
-  const list=(emps||[]).filter(e=>e.id!==me.id);
+  const list=(emps||[]).filter(e=>e.id!==me.id&&e.role==='employee');
   if(isOwner())return deptFilter==='all'?list:list.filter(e=>e.department===deptFilter);
-  return list.filter(e=>e.department===me.department&&e.role==='employee');
+  return list.filter(e=>e.department===me.department);
 }
 async function renderTeamBreaks(box,data){
   const {data:mates}=await db.from('profiles').select('id,full_name,employee_no,department,role').eq('department',me.department).eq('role','employee').order('full_name');

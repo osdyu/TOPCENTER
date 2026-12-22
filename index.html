@@ -42,6 +42,9 @@ function tick(){
   }
 }
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function carry(data,id){const l=data.filter(x=>x.employee_id===id&&x.returned_at&&x.workday===workday()).sort((a,b)=>new Date(b.returned_at)-new Date(a.returned_at))[0];
+  return l?Math.max(0,l.allowed_seconds-Math.floor((new Date(l.returned_at)-new Date(l.started_at))/1000)):0}
+const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function workday(){return new Date(Date.now()-2*3600000).toISOString().slice(0,10)} // UTC+3 ناقص 5 ساعات
 function btn(text,fn){const b=el('button',text);b.onclick=async()=>{b.disabled=true;const {error}=await fn();if(error)alert(error.message);load()};return b}
 async function load(){
@@ -80,7 +83,7 @@ async function load(){
   if(admin){
     if(!open.length)box.append(el('p','ما فيه أحد في البريك'));
     const act=(label,fn,x)=>btn(label,async()=>confirm(label+'؟ '+x.profiles.full_name)?db.rpc(fn,{p_id:x.id}):{});
-    for(const e of emps)if(!open.some(x=>x.employee_id===e.id))box.append(el('div',e.full_name+' – '+e.employee_no+': على الكاشير','card ok'));
+    for(const e of emps)if(!open.some(x=>x.employee_id===e.id))box.append(el('div',e.full_name+' – '+e.employee_no+': على الكاشير'+(carry(q.data,e.id)?'، له باقي '+mmss(carry(q.data,e.id)):''),'card ok'));
     for(const x of open)box.append(act('إنهاء بريك '+x.profiles.full_name,'admin_end_break',x),act('إلغاء بريك '+x.profiles.full_name+' (ضغط بالغلط)','admin_cancel_break',x));
     const done=q.data.filter(x=>x.returned_at&&x.workday===workday());
     if(done.length)box.append(el('h3','بريكات اليوم المنتهية'));
@@ -88,8 +91,10 @@ async function load(){
   }
   else if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
   else for(const [k,[n,d]] of Object.entries(T)){
+    const extra=carry(q.data,me.id);
+    if(k==='maghrib'&&extra)box.append(el('div','باقي لك من البريك السابق '+mmss(extra)+' وبينضاف على الجاي','card ok'));
     const used=q.data.some(x=>x.employee_id===me.id&&x.workday===workday()&&x.break_type===k);
-    const b=btn(used?n+' ✓':n+' ('+d+' دقيقة)',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
+    const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
   }
 }
 async function employees(){

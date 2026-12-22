@@ -22,6 +22,14 @@ button{background:#3774a0;border-color:#3774a0;border-radius:12px}
 h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 .card{border-radius:14px;box-shadow:0 2px 10px #3774a01a;color:#1d3344}.row b{color:#3774a0}.late{color:#b3261e}
 #out{background:#fff;color:#3774a0}
+.emp{background:#fff;border-radius:18px;margin:10px 0;box-shadow:0 2px 12px #3774a018;overflow:hidden}
+.emp .head{display:flex;gap:12px;align-items:center;background:none;border:0;color:#1d3344;text-align:right;margin:0;padding:12px}
+.av{width:42px;height:42px;border-radius:50%;background:#e4eff6;color:#3774a0;display:grid;place-items:center;flex:none}
+.emp.busy .av{background:#ffeed9;color:#b96a16}.who{flex:1;min-width:0}.who b,.who small{display:block}.who small{color:#6b8598;font-weight:normal}
+.pill{font-size:.8rem;border-radius:99px;padding:3px 10px;background:#e3f5ea;color:#177a47;max-width:45%;text-align:center}
+.emp.busy .pill{background:#ffeed9;color:#8a4d0b}.emp .pill.late{background:#fde3e1;color:#b3261e;border:0}
+.emp:has(.late){box-shadow:0 0 0 2px #b3261e}
+.acts{padding:0 12px 10px}.acts .main{background:#3774a0}.acts .ghost{background:#f1f5f8;color:#47657b;border-color:#f1f5f8}
 </style></head><body>
 <header><img src="logo.WEBP" alt="شعار توب سنتر" onerror="this.remove()"><h2>بريكات الكاشيرات</h2><p>توب سنتر</p></header>
 <form id="login"><input id="no" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="pin" type="password" placeholder="الرقم السري"><button>دخول</button></form>
@@ -79,7 +87,7 @@ async function load(){
     for(const [n,v] of [['الموظفين',emps.length],['في البريك',open.length],['متأخر',late]]){const c=el('div',n,'card');c.prepend(el('b',v));row.append(c)}
     box.append(row);
   }
-  for(const x of open){
+  for(const x of admin?[]:open){
     const c=el('div','','card busy'+(admin?'':' big'));
     c.dataset.name=admin?x.profiles.full_name+' – '+x.profiles.employee_no+': ':'';
     c.dataset.type=T[x.break_type][0];c.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;c.dataset.id=x.id;
@@ -92,21 +100,42 @@ async function load(){
     if(fresh.length){$('note').textContent='طلع بريك: '+fresh.map(x=>x.profiles.full_name).join('، ');$('note').hidden=false;beep(2)}
     if(!ids.size)$('note').hidden=true;
   }
-  if(admin){
-    if(!open.length)box.append(el('p','ما فيه أحد في البريك'));
-    const act=(label,fn,x)=>btn(label,async()=>confirm(label+'؟ '+x.profiles.full_name)?db.rpc(fn,{p_id:x.id}):{});
-    for(const e of emps)if(!open.some(x=>x.employee_id===e.id))box.append(el('div',e.full_name+' – '+e.employee_no+': على الكاشير'+(carry(q.data,e.id)?'، له باقي '+mmss(carry(q.data,e.id)):''),'card ok'));
-    for(const x of open)box.append(act('إنهاء بريك '+x.profiles.full_name,'admin_end_break',x),act('إلغاء بريك '+x.profiles.full_name+' (ضغط بالغلط)','admin_cancel_break',x));
-    const done=q.data.filter(x=>x.returned_at&&x.workday===workday());
-    if(done.length)box.append(el('h3','بريكات اليوم المنتهية'));
-    for(const x of done)box.append(act('فتح '+T[x.break_type][0]+' مرة ثانية لـ '+x.profiles.full_name,'admin_cancel_break',x));
-  }
+  if(admin){renderStaff(box,q.data,open);tick()}
   else if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
   else for(const [k,[n,d]] of Object.entries(T)){
     const extra=carry(q.data,me.id);
     if(k==='maghrib'&&extra)box.append(el('div','باقي لك من البريك السابق '+mmss(extra)+' وبينضاف على الجاي','card ok'));
     const used=q.data.some(x=>x.employee_id===me.id&&x.workday===workday()&&x.break_type===k);
     const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
+  }
+}
+let openId=null;
+function renderStaff(box,data,open){
+  const end=x=>+new Date(x.started_at)+x.allowed_seconds*1000;
+  const rank=e=>{const x=open.find(o=>o.employee_id===e.id);return x?(Date.now()>end(x)?0:1):2};
+  for(const e of [...emps].sort((a,b)=>rank(a)-rank(b))){
+    const x=open.find(o=>o.employee_id===e.id),left=carry(data,e.id);
+    const card=el('div','','emp'+(x?' busy':'')),head=el('button','','head'),who=el('span','','who');
+    who.append(el('b',e.full_name),el('small',e.employee_no+(left&&!x?' • له باقي '+mmss(left):'')));
+    const pill=el('span',x?'':'على الكاشير','pill');
+    if(x){pill.dataset.name='';pill.dataset.type=T[x.break_type][0];pill.dataset.end=end(x);pill.dataset.id=x.id}
+    head.append(el('span',e.full_name.trim().charAt(0),'av'),who,pill);
+    head.onclick=()=>{openId=openId===e.id?null:e.id;load()};
+    card.append(head);
+    if(openId===e.id){
+      const acts=el('div','','acts');
+      const act=(label,cls,ask,fn,args)=>{const b=btn(label,async()=>!ask||confirm(ask)?db.rpc(fn,args):{});b.className=cls;acts.append(b)};
+      if(x){
+        act('✓ رجع','main','','admin_end_break',{p_id:x.id});
+        act('إلغاء (انسجل بالغلط)','ghost','إلغاء بريك '+e.full_name+'؟','admin_cancel_break',{p_id:x.id});
+      }else for(const [k,[n,d]] of Object.entries(T)){
+        const u=data.find(o=>o.employee_id===e.id&&o.workday===workday()&&o.break_type===k);
+        if(u)act(n+' ✓ (فتحه من جديد)','ghost','فتح '+n+' مرة ثانية؟ بينمسح سجله','admin_cancel_break',{p_id:u.id});
+        else act('طلع: '+n+' '+mmss(d*60+left),'main','تسجيل طلوع '+e.full_name+' الآن؟','admin_start_break',{p_id:e.id,p_type:k});
+      }
+      card.append(acts);
+    }
+    box.append(card);
   }
 }
 async function employees(){

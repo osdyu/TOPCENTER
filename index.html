@@ -6,28 +6,36 @@ body{font:16px/1.6 Tahoma,sans-serif;background:#eef2f1;color:#14302b;max-width:
 input,button,select{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:4px 0;border-radius:8px;border:1px solid #cfdbd8}
 button{background:#0f6e5c;color:#fff;font-weight:bold}
 .card{background:#fff;border-radius:10px;padding:12px;margin:8px 0}.late{border:2px solid #b3261e;color:#b3261e}
+.card{border-right:10px solid #9fb5af;color:#14302b}.ok{border-right-color:#1c9a5b}.busy{border-right-color:#e8a317;background:#fff5da}.late{border:2px solid #b3261e;border-right-width:10px;color:#b3261e;background:#fdecea}
+.big{font-size:2.6rem;text-align:center;white-space:pre-line;font-weight:bold}
+.row{display:flex;gap:6px}.row>*{flex:1;text-align:center}.row b{display:block;font-size:1.8rem}.tabs button{background:#fff;color:#0f6e5c}.tabs button.on{background:#0f6e5c;color:#fff}
 </style></head><body>
 <h2>بريكات الكاشيرات</h2>
 <form id="login"><input id="no" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="pin" type="password" placeholder="الرقم السري"><button>دخول</button></form>
 <button id="snd" hidden>🔔 شغّل صوت التنبيه</button><div id="note" class="card late" role="alert" hidden></div>
+<div id="tabs" class="row tabs" hidden><button data-t="app" class="on">المتابعة</button><button data-t="repTab">التقارير</button><button data-t="staffTab">الموظفين</button></div>
 <div id="app"></div>
-<div id="adminBox" hidden>
+<div id="staffTab" hidden>
 <h3>إضافة موظف</h3><form id="add"><input id="name" placeholder="الاسم"><input id="eno" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="epin" placeholder="رقم سري (6 خانات أو أكثر)"><button>أضف</button></form>
+<h3>تغيير رقم سري لكاشير</h3><form id="reset"><select id="who"></select><input id="newpin" placeholder="الرقم السري الجديد (6 خانات أو أكثر)"><button>غيّر</button></form>
+</div>
+<div id="repTab" hidden>
 <h3>تأخيرات الشهر</h3><select id="emp"></select><select id="month"><option value="0">هذا الشهر</option><option value="1">الشهر الماضي</option><option value="2">قبل شهرين</option></select><div id="rep"></div>
 </div>
+<button id="myBtn" hidden>تغيير رقمي السري</button><form id="my" hidden><input id="p1" type="password" placeholder="الرقم السري الجديد"><input id="p2" type="password" placeholder="أعد كتابته"><button>حفظ</button></form>
 <button id="out" hidden>خروج</button>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
 <script>
 const db=supabase.createClient('https://tfnnopgqkbvbtqecloui.supabase.co','sb_publishable_nDHWkReS53fOgX724qy2Jw_QiIXShPf');
 const T={maghrib:['بريك المغرب',15],isha:['بريك العشاء',15],heat:['البريك الحر',20]};
 const $=i=>document.getElementById(i);
-let me=null,seen=null,audio=null;
+let emps=null,me=null,seen=null,audio=null;
 const warned=new Set();
 function beep(n){if(!audio)return;for(let i=0;i<n;i++){const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start(audio.currentTime+i*.35);o.stop(audio.currentTime+i*.35+.2)}}
 function tick(){
   for(const c of document.querySelectorAll('[data-end]')){
     const left=Math.ceil((c.dataset.end-Date.now())/1000),a=Math.abs(left),t=Math.floor(a/60)+':'+String(a%60).padStart(2,'0');
-    c.textContent=c.dataset.name+c.dataset.type+(left>=0?'، باقي '+t:'، متأخر '+t);
+    c.textContent=c.dataset.name+c.dataset.type+(c.classList.contains('big')?'\n':'، ')+(left>=0?'باقي ':'متأخر ')+t;
     c.classList.toggle('late',left<0);
     if(left<0&&!warned.has(c.dataset.id)){warned.add(c.dataset.id);beep(5)}
   }
@@ -38,7 +46,8 @@ function btn(text,fn){const b=el('button',text);b.onclick=async()=>{b.disabled=t
 async function load(){
   const {data:{session}}=await db.auth.getSession();
   $('login').hidden=!!session;$('out').hidden=!session;
-  if(!session){$('app').textContent='';$('adminBox').hidden=true;return}
+  $('myBtn').hidden=!session;
+  if(!session){$('app').textContent='';return}
   const p=await db.from('profiles').select('*').eq('id',session.user.id).single();
   if(p.error){$('app').textContent='تعذر تحميل الحساب: '+p.error.message;return}
   me=p.data;
@@ -46,10 +55,16 @@ async function load(){
   $('snd').hidden=false;
   const q=await db.from('break_sessions').select('*,profiles(full_name,employee_no)').or('returned_at.is.null,workday.eq.'+workday());
   if(q.error){$('app').textContent='تعذر التحميل: '+q.error.message;return}
+  if(admin&&!emps){await employees();$('tabs').hidden=false}
   const box=$('app');box.textContent='';box.append(el('p','أهلاً، '+me.full_name));
   const open=q.data.filter(x=>!x.returned_at&&(admin||x.employee_id===me.id));
+  if(admin){
+    const late=open.filter(x=>Date.now()>+new Date(x.started_at)+x.allowed_seconds*1000).length,row=el('div','','row');
+    for(const [n,v] of [['الموظفين',emps.length],['في البريك',open.length],['متأخر',late]]){const c=el('div',n,'card');c.prepend(el('b',v));row.append(c)}
+    box.append(row);
+  }
   for(const x of open){
-    const c=el('div','','card');
+    const c=el('div','','card busy'+(admin?'':' big'));
     c.dataset.name=admin?x.profiles.full_name+' – '+x.profiles.employee_no+': ':'';
     c.dataset.type=T[x.break_type][0];c.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;c.dataset.id=x.id;
     box.append(c);
@@ -64,6 +79,7 @@ async function load(){
   if(admin){
     if(!open.length)box.append(el('p','ما فيه أحد في البريك'));
     const act=(label,fn,x)=>btn(label,async()=>confirm(label+'؟ '+x.profiles.full_name)?db.rpc(fn,{p_id:x.id}):{});
+    for(const e of emps)if(!open.some(x=>x.employee_id===e.id))box.append(el('div',e.full_name+' – '+e.employee_no+': على الكاشير','card ok'));
     for(const x of open)box.append(act('إنهاء بريك '+x.profiles.full_name,'admin_end_break',x),act('إلغاء بريك '+x.profiles.full_name+' (ضغط بالغلط)','admin_cancel_break',x));
     const done=q.data.filter(x=>x.returned_at&&x.workday===workday());
     if(done.length)box.append(el('h3','بريكات اليوم المنتهية'));
@@ -74,11 +90,10 @@ async function load(){
     const used=q.data.some(x=>x.employee_id===me.id&&x.workday===workday()&&x.break_type===k);
     const b=btn(used?n+' ✓':n+' ('+d+' دقيقة)',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
   }
-  if(admin&&$('adminBox').hidden){$('adminBox').hidden=false;await employees()}
 }
 async function employees(){
   const {data}=await db.from('profiles').select('*').eq('role','employee').order('full_name');
-  $('emp').textContent='';for(const e of data||[]){const o=el('option',e.full_name+' – '+e.employee_no);o.value=e.id;$('emp').append(o)}
+  emps=data||[];for(const id of ['emp','who']){$(id).textContent='';for(const e of emps){const o=el('option',e.full_name+' – '+e.employee_no);o.value=e.id;$(id).append(o)}}
   report();
 }
 async function report(){
@@ -90,6 +105,19 @@ async function report(){
   box.append(el('p','عدد التأخيرات: '+data.length+'، المجموع: '+data.reduce((a,x)=>a+Math.ceil(x.late_seconds/60),0)+' دقيقة'));
   for(const x of data)box.append(el('div',x.workday+'، '+T[x.break_type][0]+': '+Math.ceil(x.late_seconds/60)+' دقيقة','card'));
 }
+for(const b of $('tabs').children)b.onclick=()=>{for(const x of $('tabs').children){x.classList.toggle('on',x===b);$(x.dataset.t).hidden=x!==b}if(b.dataset.t==='repTab')report()};
+$('myBtn').onclick=()=>$('my').hidden=!$('my').hidden;
+$('my').onsubmit=async e=>{e.preventDefault();const p=$('p1').value;
+  if(p.length<6||p!==$('p2').value){alert('لازم 6 خانات أو أكثر، والخانتين متطابقة');return}
+  const {error}=await db.auth.updateUser({password:p});
+  if(error){alert('ما تغير: '+error.message);return}
+  e.target.reset();e.target.hidden=true;alert('تغير رقمك السري')};
+$('reset').onsubmit=async e=>{e.preventDefault();const p=$('newpin').value;
+  if(p.length<6){alert('لازم 6 خانات أو أكثر');return}
+  if(!confirm('تغيير الرقم السري لـ '+$('who').selectedOptions[0].textContent+'؟'))return;
+  const {error}=await db.rpc('admin_set_pin',{p_id:$('who').value,p_pin:p});
+  if(error){alert('ما تغير: '+error.message);return}
+  $('newpin').value='';alert('تغير الرقم السري')};
 $('snd').onclick=()=>{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();beep(1);$('snd').textContent='🔔 الصوت شغّال'};
 setInterval(tick,1000);
 $('emp').onchange=$('month').onchange=report;
@@ -98,7 +126,7 @@ $('out').onclick=async()=>{await db.auth.signOut();location.reload()};
 $('add').onsubmit=async e=>{e.preventDefault();
   const {data,error}=await db.functions.invoke('create-employee',{body:{full_name:$('name').value.trim(),employee_no:$('eno').value.trim(),pin:$('epin').value}});
   if(error||data.error){const d=error&&error.context?await error.context.json().catch(()=>null):data;alert('ما انضاف: '+((d&&d.error)||error.message));return}
-  e.target.reset();alert('تمت الإضافة');employees()};
+  e.target.reset();alert('تمت الإضافة');await employees();load()};
 db.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},load).subscribe();
 setInterval(()=>{if(me)load()},10000);
 load();

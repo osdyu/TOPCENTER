@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>بريكات الكاشيرات</title>
+<meta name="theme-color" content="#3774a0"><link rel="apple-touch-icon" href="logo.WEBP"><title>بريكات الكاشيرات</title>
 <style>
 body{font:16px/1.6 Tahoma,sans-serif;background:#eef2f1;color:#14302b;max-width:32rem;margin:auto;padding:16px}
 input,button,select{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:4px 0;border-radius:8px;border:1px solid #cfdbd8}
@@ -10,8 +10,20 @@ button{background:#0f6e5c;color:#fff;font-weight:bold}
 .big{font-size:2.6rem;text-align:center;white-space:pre-line;font-weight:bold}
 .row{display:flex;gap:6px}.row>*{flex:1;text-align:center}.row b{display:block;font-size:1.8rem}.tabs button{background:#fff;color:#0f6e5c}.tabs button.on{background:#0f6e5c;color:#fff}
 [hidden]{display:none!important}
+/* ألوان توب سنتر */
+body{background:#f3f7fa;color:#1d3344}
+header{background:#fff;border-radius:16px;border-bottom:5px solid #ee9a4a;padding:14px;text-align:center;margin-bottom:14px;box-shadow:0 3px 14px #3774a022}
+header img{display:block;margin:0 auto 6px;max-width:75%;max-height:80px}
+header h2{margin:0;color:#3774a0;font-size:1.35rem}header p{margin:0;color:#6b8598;font-size:.9rem}
+input,select{border-color:#cddde8;background:#fff;color:#1d3344;border-radius:12px}
+input:focus,select:focus{outline:3px solid #3774a055;border-color:#3774a0}
+button{background:#3774a0;border-color:#3774a0;border-radius:12px}
+.tabs button{background:#fff;color:#3774a0}.tabs button.on{background:#3774a0;color:#fff;box-shadow:inset 0 -4px #ee9a4a}
+h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
+.card{border-radius:14px;box-shadow:0 2px 10px #3774a01a;color:#1d3344}.row b{color:#3774a0}.late{color:#b3261e}
+#out{background:#fff;color:#3774a0}
 </style></head><body>
-<h2>بريكات الكاشيرات</h2>
+<header><img src="logo.WEBP" alt="شعار توب سنتر" onerror="this.remove()"><h2>بريكات الكاشيرات</h2><p>توب سنتر</p></header>
 <form id="login"><input id="no" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="pin" type="password" placeholder="الرقم السري"><button>دخول</button></form>
 <button id="snd" hidden>🔔 شغّل صوت التنبيه</button><div id="note" class="card late" role="alert" hidden></div>
 <div id="tabs" class="row tabs" hidden><button data-t="app" class="on">المتابعة</button><button data-t="repTab">التقارير</button><button data-t="staffTab">الموظفين</button></div>

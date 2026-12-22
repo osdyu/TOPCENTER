@@ -141,7 +141,7 @@ async function renderTeamBreaks(box,data){
   box.append(el('h3','وضع '+(D[me.department]||'القسم')+' الآن'));
   for(const e of peers){
     const x=data.find(o=>o.employee_id===e.id&&!o.returned_at);
-    const card=el('div','','emp'+(x?' busy':'')),head=el('div','head'),who=el('span','','who');
+    const card=el('div','','emp'+(x?' busy':'')),head=el('div','','head'),who=el('span','','who');
     who.append(el('b',e.full_name),el('small',e.employee_no));
     const pill=el('span',x?'':'على الكاشير','pill');
     if(x){pill.dataset.name='';pill.dataset.type=T[x.break_type][0];pill.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;pill.dataset.id=x.id}

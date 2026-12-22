@@ -148,7 +148,10 @@ $('snd').onclick=()=>{audio=audio||new (window.AudioContext||window.webkitAudioC
 setInterval(tick,1000);
 $('emp').onchange=$('month').onchange=report;
 $('login').onsubmit=async e=>{e.preventDefault();const {error}=await db.auth.signInWithPassword({email:$('no').value.trim()+'@cashier.local',password:$('pin').value});if(error)alert('تأكد من الرقم الوظيفي والرقم السري');load()};
-$('out').onclick=async()=>{await db.auth.signOut();location.reload()};
+$('out').onclick=async()=>{$('out').disabled=true;
+  try{await Promise.race([db.auth.signOut({scope:'local'}),new Promise(r=>setTimeout(r,3000))])}catch(e){}
+  for(const k of Object.keys(localStorage))if(k.startsWith('sb-'))localStorage.removeItem(k);
+  location.reload()};
 $('add').onsubmit=async e=>{e.preventDefault();
   const {data,error}=await db.functions.invoke('create-employee',{body:{full_name:$('name').value.trim(),employee_no:$('eno').value.trim(),pin:$('epin').value}});
   if(error||data.error){const d=error&&error.context?await error.context.json().catch(()=>null):data;alert('ما انضاف: '+((d&&d.error)||error.message));return}

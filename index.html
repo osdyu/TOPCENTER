@@ -9,6 +9,7 @@ button{background:#0f6e5c;color:#fff;font-weight:bold}
 .card{border-right:10px solid #9fb5af;color:#14302b}.ok{border-right-color:#1c9a5b}.busy{border-right-color:#e8a317;background:#fff5da}.late{border:2px solid #b3261e;border-right-width:10px;color:#b3261e;background:#fdecea}
 .big{font-size:2.6rem;text-align:center;white-space:pre-line;font-weight:bold}
 .row{display:flex;gap:6px}.row>*{flex:1;text-align:center}.row b{display:block;font-size:1.8rem}.tabs button{background:#fff;color:#0f6e5c}.tabs button.on{background:#0f6e5c;color:#fff}
+[hidden]{display:none!important}
 </style></head><body>
 <h2>بريكات الكاشيرات</h2>
 <form id="login"><input id="no" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="pin" type="password" placeholder="الرقم السري"><button>دخول</button></form>
@@ -17,7 +18,7 @@ button{background:#0f6e5c;color:#fff;font-weight:bold}
 <div id="app"></div>
 <div id="staffTab" hidden>
 <h3>إضافة موظف</h3><form id="add"><input id="name" placeholder="الاسم"><input id="eno" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="epin" placeholder="رقم سري (6 خانات أو أكثر)"><button>أضف</button></form>
-<h3>تغيير رقم سري لكاشير</h3><form id="reset"><select id="who"></select><input id="newpin" placeholder="الرقم السري الجديد (6 خانات أو أكثر)"><button>غيّر</button></form>
+<h3>تعديل أو مسح كاشير</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير</button></form>
 </div>
 <div id="repTab" hidden>
 <h3>تأخيرات الشهر</h3><select id="emp"></select><select id="month"><option value="0">هذا الشهر</option><option value="1">الشهر الماضي</option><option value="2">قبل شهرين</option></select><div id="rep"></div>
@@ -47,7 +48,7 @@ async function load(){
   const {data:{session}}=await db.auth.getSession();
   $('login').hidden=!!session;$('out').hidden=!session;
   $('myBtn').hidden=!session;
-  if(!session){$('app').textContent='';return}
+  if(!session){$('app').textContent='';for(const i of ['tabs','repTab','staffTab','snd','note'])$(i).hidden=true;return}
   const p=await db.from('profiles').select('*').eq('id',session.user.id).single();
   if(p.error){$('app').textContent='تعذر تحميل الحساب: '+p.error.message;return}
   me=p.data;
@@ -94,7 +95,7 @@ async function load(){
 async function employees(){
   const {data}=await db.from('profiles').select('*').eq('role','employee').order('full_name');
   emps=data||[];for(const id of ['emp','who']){$(id).textContent='';for(const e of emps){const o=el('option',e.full_name+' – '+e.employee_no);o.value=e.id;$(id).append(o)}}
-  report();
+  fill();report();
 }
 async function report(){
   const box=$('rep');box.textContent='';if(!$('emp').value)return;
@@ -112,12 +113,20 @@ $('my').onsubmit=async e=>{e.preventDefault();const p=$('p1').value;
   const {error}=await db.auth.updateUser({password:p});
   if(error){alert('ما تغير: '+error.message);return}
   e.target.reset();e.target.hidden=true;alert('تغير رقمك السري')};
-$('reset').onsubmit=async e=>{e.preventDefault();const p=$('newpin').value;
-  if(p.length<6){alert('لازم 6 خانات أو أكثر');return}
-  if(!confirm('تغيير الرقم السري لـ '+$('who').selectedOptions[0].textContent+'؟'))return;
-  const {error}=await db.rpc('admin_set_pin',{p_id:$('who').value,p_pin:p});
-  if(error){alert('ما تغير: '+error.message);return}
-  $('newpin').value='';alert('تغير الرقم السري')};
+function fill(){const e=(emps||[]).find(x=>x.id===$('who').value);$('ename').value=e?e.full_name:'';$('eno2').value=e?e.employee_no:'';$('newpin').value=''}
+$('who').onchange=fill;
+$('edit').onsubmit=async ev=>{ev.preventDefault();const id=$('who').value,name=$('ename').value.trim(),no=$('eno2').value.trim(),pin=$('newpin').value;
+  if(!id||!name||!/^[0-9]+$/.test(no)){alert('اكتب الاسم، والرقم الوظيفي أرقام إنجليزية');return}
+  if(pin&&pin.length<6){alert('الرقم السري 6 خانات أو أكثر');return}
+  let r=await db.rpc('admin_update_employee',{p_id:id,p_name:name,p_no:no});
+  if(!r.error&&pin)r=await db.rpc('admin_set_pin',{p_id:id,p_pin:pin});
+  if(r.error){alert('ما انحفظ: '+r.error.message);return}
+  alert('تم الحفظ');await employees();load()};
+$('del').onclick=async()=>{const e=(emps||[]).find(x=>x.id===$('who').value);if(!e)return;
+  if(!confirm('مسح '+e.full_name+' نهائياً مع كل سجل تأخيراته؟'))return;
+  const {error}=await db.rpc('admin_delete_employee',{p_id:e.id});
+  if(error){alert('ما انمسح: '+error.message);return}
+  alert('تم المسح');await employees();load()};
 $('snd').onclick=()=>{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();beep(1);$('snd').textContent='🔔 الصوت شغّال'};
 setInterval(tick,1000);
 $('emp').onchange=$('month').onchange=report;

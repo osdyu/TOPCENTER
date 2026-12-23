@@ -285,41 +285,40 @@ $('xls').onclick=async()=>{
 };
 db.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},load).subscribe();
 setInterval(()=>{if(me)load()},10000);
-load();
-</script>
-<script>
-(()=>{
-  const panel=el('details','','card');panel.hidden=true;
-  const title=el('summary',''),list=el('div','');
-  panel.append(title,list);$('app').before(panel);
-  let last='';
-  async function show(){
-    if(!me||!isAdmin()||!emps||$('app').hidden){panel.hidden=true;return}
-    const day=workday(),staff=visibleStaff();
-    const {data,error}=await db.from('attendance').select('*').eq('workday',day);
-    if(error){panel.hidden=false;title.textContent='تعذر تحميل الحضور: '+error.message;return}
-    panel.hidden=false;
-    const get=id=>data.find(a=>a.employee_id===id)?.status||'';
-    const count=s=>staff.filter(e=>get(e.id)===s).length;
-    title.textContent='📋 حضور اليوم: مداوم '+count('present')+'، OFF '+count('off')+'، غائب '+count('absent');
-    const sig=day+staff.map(e=>e.id+get(e.id)).join();
-    if(sig===last)return;
-    last=sig;list.textContent='';
-    for(const e of staff){
-      const s=el('select','');
-      for(const [v,t] of [['','لم يسجل'],['present','✅ مداوم'],['off','🏖️ OFF'],['absent','❌ غائب']]){const o=el('option',t);o.value=v;s.append(o)}
-      s.value=get(e.id);
-      s.onchange=async()=>{
-        const r=s.value
-          ?await db.from('attendance').upsert({employee_id:e.id,workday:day,status:s.value,marked_by:me.id})
-          :await db.from('attendance').delete().eq('employee_id',e.id).eq('workday',day);
-        if(r.error)alert(r.error.message);
-        last='';show();
-      };
-      list.append(el('b',e.full_name),s);
+
+// تسجيل OFF / غايب من داخل بطاقة الموظف (للمالك والمشرف)
+const baseRenderStaff=renderStaff;
+renderStaff=async function(box,data,open,canControl){
+  const rank=e=>{const x=open.find(o=>o.employee_id===e.id);return x?(Date.now()>+new Date(x.started_at)+x.allowed_seconds*1000?0:1):2};
+  const list=[...visibleStaff()].sort((a,b)=>rank(a)-rank(b));
+  baseRenderStaff(box,data,open,canControl);
+  if(!canControl)return;
+  const cards=box.querySelectorAll('.emp'),day=workday();
+  const {data:att,error}=await db.from('attendance').select('*').eq('workday',day);
+  if(error){box.append(el('div','تعذر تحميل الحضور: '+error.message,'card late'));return}
+  list.forEach((e,i)=>{
+    const card=cards[i],status=att.find(a=>a.employee_id===e.id)?.status;
+    const off=status==='off'||status==='absent';
+    const onBreak=open.some(o=>o.employee_id===e.id);
+    if(off&&!onBreak){
+      const pill=card.querySelector('.pill');
+      pill.textContent=status==='off'?'🏖️ OFF':'❌ غايب';
+      pill.style.background='#e8ecef';pill.style.color='#47657b';
     }
-  }
-  setInterval(show,3000);
-})();
+    const acts=card.querySelector('.acts');
+    if(!acts||onBreak)return;
+    if(off)acts.textContent='';
+    const add=(label,value)=>{
+      const b=btn(label,()=>value
+        ?db.from('attendance').upsert({employee_id:e.id,workday:day,status:value,marked_by:me.id})
+        :db.from('attendance').delete().eq('employee_id',e.id).eq('workday',day));
+      b.className='ghost';acts.append(b);
+    };
+    if(off)add('✅ رجّعه مداوم','');
+    if(status!=='off')add('🏖️ إجازة أسبوعية OFF','off');
+    if(status!=='absent')add('❌ غايب','absent');
+  });
+};
+load();
 </script>
 </body></html>

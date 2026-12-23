@@ -22,7 +22,7 @@ button{background:#3774a0;border-color:#3774a0;border-radius:12px}
 h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 .card{border-radius:14px;box-shadow:0 2px 10px #3774a01a;color:#1d3344}.row b{color:#3774a0}.late{color:#b3261e}
 #out{background:#fff;color:#3774a0}
-.emp{background:#fff;border-radius:18px;margin:10px 0;box-shadow:0 2px 12px #3774a018;overflow:hidden}
+.emp{background:#fff;border-radius:18px;margin:10px 0;box-shadow:0 2px 12px #3774a018;overflow:hidden;overflow-anchor:none}
 .emp .head{display:flex;gap:12px;align-items:center;background:none;border:0;color:#1d3344;text-align:right;margin:0;padding:12px}
 .av{width:42px;height:42px;border-radius:50%;background:#e4eff6;color:#3774a0;display:grid;place-items:center;flex:none}
 .emp.busy .av{background:#ffeed9;color:#b96a16}.who{flex:1;min-width:0}.who b,.who small{display:block}.who small{color:#6b8598;font-weight:normal}
@@ -54,7 +54,7 @@ const T={maghrib:['بريك المغرب',15],isha:['بريك العشاء',15],
 const D={cashier:'الكاشيرات',sales:'البائعات'};
 const R={employee:'موظف',manager:'مدير',admin:'مشرف'};
 const $=i=>document.getElementById(i);
-let emps=null,me=null,seen=null,audio=null,deptFilter='all',annualOpenId=null;
+let emps=null,me=null,seen=null,audio=null,deptFilter='all',annualOpenId=null,loading=false;
 const warned=new Set();
 const isOwner=()=>me&&me.role==='owner';
 const isAdmin=()=>me&&(me.role==='owner'||me.role==='admin');
@@ -74,7 +74,11 @@ function carry(data,id){const l=data.filter(x=>x.employee_id===id&&x.returned_at
   return l?Math.max(0,l.allowed_seconds-Math.floor((new Date(l.returned_at)-new Date(l.started_at))/1000)):0}
 const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function workday(){return new Date(Date.now()-2*3600000).toISOString().slice(0,10)} // UTC+3 ناقص 5 ساعات
-function btn(text,fn){const b=el('button',text);b.onclick=async()=>{b.disabled=true;const {error}=await fn();if(error)alert(error.message);load()};return b}
+function btn(text,fn){const b=el('button',text);b.onclick=async()=>{b.disabled=true;const {error}=await fn();if(error)alert(error.message);await load()};return b}
+
+function restoreScroll(y){
+  requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,y)));
+}
 
 function resolveLeave(rows,empId,day){
   const list=rows||[];
@@ -91,83 +95,89 @@ function resolveLeave(rows,empId,day){
 }
 
 async function load(){
-  const keepY=window.scrollY;
-  const {data:{session}}=await db.auth.getSession();
-  $('login').hidden=!!session;$('out').hidden=!session;
-  $('myBtn').hidden=!session;
-  if(!session){$('app').textContent='';for(const i of ['tabs','repTab','staffTab','snd','note'])$(i).hidden=true;return}
-  const p=await db.from('profiles').select('*').eq('id',session.user.id).single();
-  if(p.error){$('app').textContent='تعذر تحميل الحساب: '+p.error.message;return}
-  me=p.data;
-  const admin=isAdmin(),board=canViewBoard();
-  $('erole').hidden=$('edept').hidden=$('erole2').hidden=$('edept2').hidden=!isOwner();
-  $('snd').hidden=false;
-  const q=await db.from('break_sessions').select('*,profiles(full_name,employee_no,department)').or('returned_at.is.null,workday.eq.'+workday());
-  if(q.error){$('app').textContent='تعذر التحميل: '+q.error.message;return}
-  if(board){
-    if(!emps)await employees();
-    $('tabs').hidden=false;
-    const staffTabBtn=[...$('tabs').children].find(b=>b.dataset.t==='staffTab');
-    if(staffTabBtn)staffTabBtn.hidden=!admin;
-    if(!admin&&!$('staffTab').hidden){
-      $('staffTab').hidden=true;
-      for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.t==='app');
-      $('app').hidden=false;
-      $('repTab').hidden=true;
-    }
-  }
-  const box=$('app');box.textContent='';box.append(el('p','أهلاً، '+me.full_name+(isManager()?' (مدير - عرض وتقارير فقط)':'')));
-  const open=q.data.filter(x=>!x.returned_at&&(board||x.employee_id===me.id));
-  if(board){
-    if(isOwner()||isManager()){
-      const fl=el('div','','row tabs');
-      for(const [k,lbl] of [['all','الكل'],['cashier',D.cashier],['sales',D.sales]]){
-        const fb=el('button',lbl,deptFilter===k?'on':'');
-        fb.onclick=()=>{deptFilter=k;load()};
-        fl.append(fb);
+  if(loading)return;
+  loading=true;
+  const keepY=window.scrollY||document.documentElement.scrollTop||0;
+  try{
+    const {data:{session}}=await db.auth.getSession();
+    $('login').hidden=!!session;$('out').hidden=!session;
+    $('myBtn').hidden=!session;
+    if(!session){$('app').textContent='';for(const i of ['tabs','repTab','staffTab','snd','note'])$(i).hidden=true;return}
+    const p=await db.from('profiles').select('*').eq('id',session.user.id).single();
+    if(p.error){$('app').textContent='تعذر تحميل الحساب: '+p.error.message;return}
+    me=p.data;
+    const admin=isAdmin(),board=canViewBoard();
+    $('erole').hidden=$('edept').hidden=$('erole2').hidden=$('edept2').hidden=!isOwner();
+    $('snd').hidden=false;
+    const q=await db.from('break_sessions').select('*,profiles(full_name,employee_no,department)').or('returned_at.is.null,workday.eq.'+workday());
+    if(q.error){$('app').textContent='تعذر التحميل: '+q.error.message;return}
+    if(board){
+      if(!emps)await employees();
+      $('tabs').hidden=false;
+      const staffTabBtn=[...$('tabs').children].find(b=>b.dataset.t==='staffTab');
+      if(staffTabBtn)staffTabBtn.hidden=!admin;
+      if(!admin&&!$('staffTab').hidden){
+        $('staffTab').hidden=true;
+        for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.t==='app');
+        $('app').hidden=false;
+        $('repTab').hidden=true;
       }
-      box.append(fl);
     }
-    const pool=visibleStaff();
-    const visibleOpen=open.filter(x=>pool.some(e=>e.id===x.employee_id));
-    const late=visibleOpen.filter(x=>Date.now()>+new Date(x.started_at)+x.allowed_seconds*1000).length,row=el('div','','row');
-    for(const [n,v] of [['الموظفين',pool.length],['في البريك',visibleOpen.length],['متأخر',late]]){const c=el('div',n,'card');c.prepend(el('b',v));row.append(c)}
-    box.append(row);
-    const ids=new Set(visibleOpen.map(x=>x.id)),fresh=seen?visibleOpen.filter(x=>!seen.has(x.id)):[];
-    seen=ids;
-    if(fresh.length){$('note').textContent='طلع بريك: '+fresh.map(x=>x.profiles.full_name).join('، ');$('note').hidden=false;beep(2)}
-    if(!ids.size)$('note').hidden=true;
-    await renderStaff(box,q.data,open,admin);
-    tick();
-  }else{
-    const day=workday();
-    const {data:myAtt}=await db.from('attendance').select('*').eq('employee_id',me.id).or(`workday.eq.${day},status.eq.annual`);
-    const myLeave=resolveLeave(myAtt,me.id,day);
-    if(myLeave){
-      const msg=myLeave.status==='annual'
-        ?`أنت في إجازة سنوية من ${myLeave.row.start_date} إلى ${myLeave.row.end_date} (ترجع تلقائياً بعد انتهائها)`
-        :myLeave.status==='sick'?'مسجلة لك إجازة مرضية اليوم'
-        :myLeave.status==='off'?'يوم إجازة أسبوعية (OFF)':'مسجل غياب اليوم';
-      box.append(el('div',msg,'card ok'));
+    const box=$('app');box.textContent='';box.append(el('p','أهلاً، '+me.full_name+(isManager()?' (مدير - عرض وتقارير فقط)':'')));
+    const open=q.data.filter(x=>!x.returned_at&&(board||x.employee_id===me.id));
+    if(board){
+      if(isOwner()||isManager()){
+        const fl=el('div','','row tabs');
+        for(const [k,lbl] of [['all','الكل'],['cashier',D.cashier],['sales',D.sales]]){
+          const fb=el('button',lbl,deptFilter===k?'on':'');
+          fb.onclick=()=>{deptFilter=k;load()};
+          fl.append(fb);
+        }
+        box.append(fl);
+      }
+      const pool=visibleStaff();
+      const visibleOpen=open.filter(x=>pool.some(e=>e.id===x.employee_id));
+      const late=visibleOpen.filter(x=>Date.now()>+new Date(x.started_at)+x.allowed_seconds*1000).length,row=el('div','','row');
+      for(const [n,v] of [['الموظفين',pool.length],['في البريك',visibleOpen.length],['متأخر',late]]){const c=el('div',n,'card');c.prepend(el('b',v));row.append(c)}
+      box.append(row);
+      const ids=new Set(visibleOpen.map(x=>x.id)),fresh=seen?visibleOpen.filter(x=>!seen.has(x.id)):[];
+      seen=ids;
+      if(fresh.length){$('note').textContent='طلع بريك: '+fresh.map(x=>x.profiles.full_name).join('، ');$('note').hidden=false;beep(2)}
+      if(!ids.size)$('note').hidden=true;
+      await renderStaff(box,q.data,open,admin);
+      tick();
+    }else{
+      const day=workday();
+      const {data:myAtt}=await db.from('attendance').select('*').eq('employee_id',me.id).or(`workday.eq.${day},status.eq.annual`);
+      const myLeave=resolveLeave(myAtt,me.id,day);
+      if(myLeave){
+        const msg=myLeave.status==='annual'
+          ?`أنت في إجازة سنوية من ${myLeave.row.start_date} إلى ${myLeave.row.end_date} (ترجع تلقائياً بعد انتهائها)`
+          :myLeave.status==='sick'?'مسجلة لك إجازة مرضية اليوم'
+          :myLeave.status==='off'?'يوم إجازة أسبوعية (OFF)':'مسجل غياب اليوم';
+        box.append(el('div',msg,'card ok'));
+      }
+      for(const x of open){
+        const c=el('div','','card busy big');
+        c.dataset.name='';
+        c.dataset.type=T[x.break_type][0];c.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;c.dataset.id=x.id;
+        box.append(c);
+      }
+      tick();
+      if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
+      else if(!myLeave)for(const [k,[n,d]] of Object.entries(T)){
+        const extra=carry(q.data,me.id);
+        if(k==='maghrib'&&extra)box.append(el('div','باقي لك من البريك السابق '+mmss(extra)+' وبينضاف على الجاي','card ok'));
+        const used=q.data.some(x=>x.employee_id===me.id&&x.workday===day&&x.break_type===k);
+        const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
+      }
+      await renderTeamBreaks(box,q.data);
+      tick();
     }
-    for(const x of open){
-      const c=el('div','','card busy big');
-      c.dataset.name='';
-      c.dataset.type=T[x.break_type][0];c.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;c.dataset.id=x.id;
-      box.append(c);
-    }
-    tick();
-    if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
-    else if(!myLeave)for(const [k,[n,d]] of Object.entries(T)){
-      const extra=carry(q.data,me.id);
-      if(k==='maghrib'&&extra)box.append(el('div','باقي لك من البريك السابق '+mmss(extra)+' وبينضاف على الجاي','card ok'));
-      const used=q.data.some(x=>x.employee_id===me.id&&x.workday===day&&x.break_type===k);
-      const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
-    }
-    await renderTeamBreaks(box,q.data);
-    tick();
+    restoreScroll(keepY);
+  }finally{
+    loading=false;
   }
-  window.scrollTo(0,keepY);
 }
 function visibleStaff(){
   const list=(emps||[]).filter(e=>e.id!==me.id&&e.role==='employee');
@@ -206,6 +216,7 @@ async function renderStaff(box,data,open,canControl){
     const x=open.find(o=>o.employee_id===e.id),left=carry(data,e.id);
     const leave=!x?resolveLeave(att,e.id,day):null;
     const card=el('div','','emp'+(x?' busy':''));
+    card.dataset.empId=e.id;
     const head=el(canControl?'button':'div','','head'),who=el('span','','who');
     const deptTag=(isOwner()||isManager())?' • '+(D[e.department]||e.department):'';
     const leaveTag=leave&&leave.status==='annual'?` • سنوية ${leave.row.start_date} → ${leave.row.end_date}`:'';
@@ -215,7 +226,12 @@ async function renderStaff(box,data,open,canControl){
     if(leave){pill.style.background='#e8ecef';pill.style.color='#47657b'}
     if(x){pill.dataset.name='';pill.dataset.type=T[x.break_type][0];pill.dataset.end=end(x);pill.dataset.id=x.id}
     head.append(el('span',e.full_name.trim().charAt(0),'av'),who,pill);
-    if(canControl)head.onclick=()=>{openId=openId===e.id?null:e.id;load()};
+    if(canControl)head.onclick=async()=>{
+      openId=openId===e.id?null:e.id;
+      await load();
+      const target=document.querySelector(`.emp[data-emp-id="${e.id}"]`);
+      if(target)target.scrollIntoView({block:'nearest'});
+    };
     card.append(head);
     if(canControl&&openId===e.id){
       const acts=el('div','','acts');
@@ -254,7 +270,12 @@ async function renderStaff(box,data,open,canControl){
         if(leave?.status!=='absent')setDayStatus('❌ غايب','absent');
 
         const toggleAnnual=el('button','📅 إجازة سنوية (تحديد تاريخ)','ghost');
-        toggleAnnual.onclick=()=>{annualOpenId=annualOpenId===e.id?null:e.id;load()};
+        toggleAnnual.onclick=async()=>{
+          annualOpenId=annualOpenId===e.id?null:e.id;
+          await load();
+          const target=document.querySelector(`.emp[data-emp-id="${e.id}"]`);
+          if(target)target.scrollIntoView({block:'nearest'});
+        };
         acts.append(toggleAnnual);
 
         if(annualOpenId===e.id){
@@ -376,9 +397,9 @@ $('xls').onclick=async()=>{
   XLSX.writeFile(wb,'تأخيرات-'+from.slice(0,7)+'.xlsx');
 };
 db.channel('live')
-  .on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},load)
-  .on('postgres_changes',{event:'*',schema:'public',table:'attendance'},load)
+  .on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},()=>{if(!loading)load()})
+  .on('postgres_changes',{event:'*',schema:'public',table:'attendance'},()=>{if(!loading)load()})
   .subscribe();
-setInterval(()=>{if(me&&!openId&&!annualOpenId)load()},15000);
+setInterval(()=>{if(me&&!openId&&!annualOpenId&&!loading)load()},15000);
 load();
 </script></body></html>

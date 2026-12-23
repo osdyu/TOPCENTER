@@ -37,8 +37,8 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 <div id="tabs" class="row tabs" hidden><button data-t="app" class="on">المتابعة</button><button data-t="repTab">التقارير</button><button data-t="staffTab">الموظفين</button></div>
 <div id="app"></div>
 <div id="staffTab" hidden>
-<h3>إضافة موظف</h3><form id="add"><input id="name" placeholder="الاسم"><input id="eno" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="epin" placeholder="رقم سري (6 خانات أو أكثر)"><select id="erole" hidden><option value="employee">موظف</option><option value="admin">مشرف</option></select><select id="edept" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><button>أضف</button></form>
-<h3>تعديل أو مسح كاشير</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير</button></form>
+<h3>إضافة موظف</h3><form id="add"><input id="name" placeholder="الاسم"><input id="eno" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="epin" placeholder="رقم سري (6 خانات أو أكثر)"><select id="erole" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><button>أضف</button></form>
+<h3>تعديل أو مسح كاشير</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير</button></form>
 </div>
 <div id="repTab" hidden>
 <h3>تأخيرات الشهر</h3><select id="emp"></select><select id="month"><option value="0">هذا الشهر</option><option value="1">الشهر الماضي</option><option value="2">قبل شهرين</option></select><div id="rep"></div>
@@ -50,11 +50,14 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 const db=supabase.createClient('https://tfnnopgqkbvbtqecloui.supabase.co','sb_publishable_nDHWkReS53fOgX724qy2Jw_QiIXShPf');
 const T={maghrib:['بريك المغرب',15],isha:['بريك العشاء',15],heat:['البريك الحر',20]};
 const D={cashier:'الكاشيرات',sales:'البائعات'};
+const R={employee:'موظف',manager:'مدير',admin:'مشرف'};
 const $=i=>document.getElementById(i);
 let emps=null,me=null,seen=null,audio=null,deptFilter='all';
 const warned=new Set();
 const isOwner=()=>me&&me.role==='owner';
 const isAdmin=()=>me&&(me.role==='owner'||me.role==='admin');
+const isManager=()=>me&&me.role==='manager';
+const canViewBoard=()=>isAdmin()||isManager();
 function beep(n){if(!audio)return;for(let i=0;i<n;i++){const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start(audio.currentTime+i*.35);o.stop(audio.currentTime+i*.35+.2)}}
 function tick(){
   for(const c of document.querySelectorAll('[data-end]')){
@@ -78,16 +81,22 @@ async function load(){
   const p=await db.from('profiles').select('*').eq('id',session.user.id).single();
   if(p.error){$('app').textContent='تعذر تحميل الحساب: '+p.error.message;return}
   me=p.data;
-  const admin=isAdmin();
+  const admin=isAdmin(),board=canViewBoard();
   $('erole').hidden=$('edept').hidden=$('erole2').hidden=$('edept2').hidden=!isOwner();
   $('snd').hidden=false;
   const q=await db.from('break_sessions').select('*,profiles(full_name,employee_no,department)').or('returned_at.is.null,workday.eq.'+workday());
   if(q.error){$('app').textContent='تعذر التحميل: '+q.error.message;return}
-  if(admin&&!emps){await employees();$('tabs').hidden=false}
-  const box=$('app');box.textContent='';box.append(el('p','أهلاً، '+me.full_name));
-  const open=q.data.filter(x=>!x.returned_at&&(admin||x.employee_id===me.id));
-  if(admin){
-    if(isOwner()){
+  if(board&&!emps){
+    await employees();
+    $('tabs').hidden=false;
+    const staffTabBtn=[...$('tabs').children].find(b=>b.dataset.t==='staffTab');
+    if(staffTabBtn)staffTabBtn.hidden=!admin;
+    if(!admin&&!$('staffTab').hidden){$('staffTab').hidden=true}
+  }
+  const box=$('app');box.textContent='';box.append(el('p','أهلاً، '+me.full_name+(isManager()?' (مدير - عرض وتقارير فقط)':'')));
+  const open=q.data.filter(x=>!x.returned_at&&(board||x.employee_id===me.id));
+  if(board){
+    if(isOwner()||isManager()){
       const fl=el('div','','row tabs');
       for(const [k,lbl] of [['all','الكل'],['cashier',D.cashier],['sales',D.sales]]){
         const fb=el('button',lbl,deptFilter===k?'on':'');
@@ -102,23 +111,23 @@ async function load(){
     for(const [n,v] of [['الموظفين',pool.length],['في البريك',visibleOpen.length],['متأخر',late]]){const c=el('div',n,'card');c.prepend(el('b',v));row.append(c)}
     box.append(row);
   }
-  for(const x of admin?[]:open){
-    const c=el('div','','card busy'+(admin?'':' big'));
-    c.dataset.name=admin?x.profiles.full_name+' – '+x.profiles.employee_no+': ':'';
+  for(const x of board?[]:open){
+    const c=el('div','','card busy'+(board?'':' big'));
+    c.dataset.name=board?x.profiles.full_name+' – '+x.profiles.employee_no+': ':'';
     c.dataset.type=T[x.break_type][0];c.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;c.dataset.id=x.id;
     box.append(c);
   }
   tick();
-  if(admin){
+  if(board){
     const pool=visibleStaff();
     const visibleOpen=open.filter(x=>pool.some(e=>e.id===x.employee_id));
     const ids=new Set(visibleOpen.map(x=>x.id)),fresh=seen?visibleOpen.filter(x=>!seen.has(x.id)):[];
     seen=ids;
     if(fresh.length){$('note').textContent='طلع بريك: '+fresh.map(x=>x.profiles.full_name).join('، ');$('note').hidden=false;beep(2)}
     if(!ids.size)$('note').hidden=true;
-  }
-  if(admin){renderStaff(box,q.data,open);tick()}
-  else{
+    renderStaff(box,q.data,open,admin);
+    tick();
+  }else{
     if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
     else for(const [k,[n,d]] of Object.entries(T)){
       const extra=carry(q.data,me.id);
@@ -132,7 +141,7 @@ async function load(){
 }
 function visibleStaff(){
   const list=(emps||[]).filter(e=>e.id!==me.id&&e.role==='employee');
-  if(isOwner())return deptFilter==='all'?list:list.filter(e=>e.department===deptFilter);
+  if(isOwner()||isManager())return deptFilter==='all'?list:list.filter(e=>e.department===deptFilter);
   return list.filter(e=>e.department===me.department);
 }
 async function renderTeamBreaks(box,data){
@@ -150,21 +159,21 @@ async function renderTeamBreaks(box,data){
   }
 }
 let openId=null;
-function renderStaff(box,data,open){
+function renderStaff(box,data,open,canControl){
   const end=x=>+new Date(x.started_at)+x.allowed_seconds*1000;
   const rank=e=>{const x=open.find(o=>o.employee_id===e.id);return x?(Date.now()>end(x)?0:1):2};
   for(const e of [...visibleStaff()].sort((a,b)=>rank(a)-rank(b))){
     const x=open.find(o=>o.employee_id===e.id),left=carry(data,e.id);
-    const card=el('div','','emp'+(x?' busy':'')),head=el('button','','head'),who=el('span','','who');
-    const roleTag=e.role==='admin'?' • مشرف':'';
-    const deptTag=isOwner()?' • '+(D[e.department]||e.department):'';
-    who.append(el('b',e.full_name),el('small',e.employee_no+roleTag+deptTag+(left&&!x?' • له باقي '+mmss(left):'')));
+    const card=el('div','','emp'+(x?' busy':''));
+    const head=el(canControl?'button':'div','','head'),who=el('span','','who');
+    const deptTag=(isOwner()||isManager())?' • '+(D[e.department]||e.department):'';
+    who.append(el('b',e.full_name),el('small',e.employee_no+deptTag+(left&&!x?' • له باقي '+mmss(left):'')));
     const pill=el('span',x?'':'على الكاشير','pill');
     if(x){pill.dataset.name='';pill.dataset.type=T[x.break_type][0];pill.dataset.end=end(x);pill.dataset.id=x.id}
     head.append(el('span',e.full_name.trim().charAt(0),'av'),who,pill);
-    head.onclick=()=>{openId=openId===e.id?null:e.id;load()};
+    if(canControl)head.onclick=()=>{openId=openId===e.id?null:e.id;load()};
     card.append(head);
-    if(openId===e.id){
+    if(canControl&&openId===e.id){
       const acts=el('div','','acts');
       const act=(label,cls,ask,fn,args)=>{const b=btn(label,async()=>!ask||confirm(ask)?db.rpc(fn,args):{});b.className=cls;acts.append(b)};
       if(x){
@@ -182,9 +191,17 @@ function renderStaff(box,data,open){
 }
 async function employees(){
   let q=db.from('profiles').select('*').neq('role','owner').order('full_name');
-  if(!isOwner())q=q.eq('role','employee').eq('department',me.department);
+  if(!isOwner()&&!isManager())q=q.eq('role','employee').eq('department',me.department);
   const {data}=await q;
-  emps=data||[];for(const id of ['emp','who']){$(id).textContent='';for(const e of emps){const o=el('option',e.full_name+' – '+e.employee_no+(e.role==='admin'?' (مشرف)':''));o.value=e.id;$(id).append(o)}}
+  emps=data||[];
+  for(const id of ['emp','who']){
+    $(id).textContent='';
+    for(const e of emps){
+      const tag=e.role!=='employee'?' ('+(R[e.role]||e.role)+')':'';
+      const o=el('option',e.full_name+' – '+e.employee_no+tag);
+      o.value=e.id;$(id).append(o);
+    }
+  }
   fill();report();
 }
 async function report(){
@@ -196,7 +213,11 @@ async function report(){
   box.append(el('p','عدد التأخيرات: '+data.length+'، المجموع: '+data.reduce((a,x)=>a+Math.ceil(x.late_seconds/60),0)+' دقيقة'));
   for(const x of data)box.append(el('div',x.workday+'، '+T[x.break_type][0]+': '+Math.ceil(x.late_seconds/60)+' دقيقة','card'));
 }
-for(const b of $('tabs').children)b.onclick=()=>{for(const x of $('tabs').children){x.classList.toggle('on',x===b);$(x.dataset.t).hidden=x!==b}if(b.dataset.t==='repTab')report()};
+for(const b of $('tabs').children)b.onclick=()=>{
+  if(b.dataset.t==='staffTab'&&!isAdmin())return;
+  for(const x of $('tabs').children){x.classList.toggle('on',x===b);$(x.dataset.t).hidden=x!==b}
+  if(b.dataset.t==='repTab')report();
+};
 $('myBtn').onclick=()=>$('my').hidden=!$('my').hidden;
 $('my').onsubmit=async e=>{e.preventDefault();const p=$('p1').value;
   if(p.length<6||p!==$('p2').value){alert('لازم 6 خانات أو أكثر، والخانتين متطابقة');return}
@@ -205,14 +226,16 @@ $('my').onsubmit=async e=>{e.preventDefault();const p=$('p1').value;
   e.target.reset();e.target.hidden=true;alert('تغير رقمك السري')};
 function fill(){const e=(emps||[]).find(x=>x.id===$('who').value);$('ename').value=e?e.full_name:'';$('eno2').value=e?e.employee_no:'';$('newpin').value='';if(e){$('erole2').value=e.role||'employee';$('edept2').value=e.department||'cashier'}}
 $('who').onchange=fill;
-$('edit').onsubmit=async ev=>{ev.preventDefault();const id=$('who').value,name=$('ename').value.trim(),no=$('eno2').value.trim(),pin=$('newpin').value,role=$('erole2').value,dept=$('edept2').value;
+$('edit').onsubmit=async ev=>{ev.preventDefault();if(!isAdmin())return;
+  const id=$('who').value,name=$('ename').value.trim(),no=$('eno2').value.trim(),pin=$('newpin').value,role=$('erole2').value,dept=$('edept2').value;
   if(!id||!name||!/^[0-9]+$/.test(no)){alert('اكتب الاسم، والرقم الوظيفي أرقام إنجليزية');return}
   if(pin&&pin.length<6){alert('الرقم السري 6 خانات أو أكثر');return}
   let r=await db.rpc('admin_update_employee',isOwner()?{p_id:id,p_name:name,p_no:no,p_role:role,p_department:dept}:{p_id:id,p_name:name,p_no:no});
   if(!r.error&&pin)r=await db.rpc('admin_set_pin',{p_id:id,p_pin:pin});
   if(r.error){alert('ما انحفظ: '+r.error.message);return}
   alert('تم الحفظ');await employees();load()};
-$('del').onclick=async()=>{const e=(emps||[]).find(x=>x.id===$('who').value);if(!e)return;
+$('del').onclick=async()=>{if(!isAdmin())return;
+  const e=(emps||[]).find(x=>x.id===$('who').value);if(!e)return;
   if(!confirm('مسح '+e.full_name+' نهائياً مع كل سجل تأخيراته؟'))return;
   const {error}=await db.rpc('admin_delete_employee',{p_id:e.id});
   if(error){alert('ما انمسح: '+error.message);return}
@@ -225,7 +248,7 @@ $('out').onclick=async()=>{$('out').disabled=true;
   try{await Promise.race([db.auth.signOut({scope:'local'}),new Promise(r=>setTimeout(r,3000))])}catch(e){}
   for(const k of Object.keys(localStorage))if(k.startsWith('sb-'))localStorage.removeItem(k);
   location.reload()};
-$('add').onsubmit=async e=>{e.preventDefault();
+$('add').onsubmit=async e=>{e.preventDefault();if(!isAdmin())return;
   const body={full_name:$('name').value.trim(),employee_no:$('eno').value.trim(),pin:$('epin').value};
   if(isOwner()){body.role=$('erole').value;body.department=$('edept').value}
   const {data,error}=await db.functions.invoke('create-employee',{body});

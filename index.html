@@ -26,10 +26,12 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 .emp .head{display:flex;gap:12px;align-items:center;background:none;border:0;color:#1d3344;text-align:right;margin:0;padding:12px}
 .av{width:42px;height:42px;border-radius:50%;background:#e4eff6;color:#3774a0;display:grid;place-items:center;flex:none}
 .emp.busy .av{background:#ffeed9;color:#b96a16}.who{flex:1;min-width:0}.who b,.who small{display:block}.who small{color:#6b8598;font-weight:normal}
-.pill{font-size:.8rem;border-radius:99px;padding:3px 10px;background:#e3f5ea;color:#177a47;max-width:45%;text-align:center}
+.pill{font-size:.8rem;border-radius:99px;padding:3px 10px;background:#e3f5ea;color:#177a47;max-width:48%;text-align:center}
 .emp.busy .pill{background:#ffeed9;color:#8a4d0b}.emp .pill.late{background:#fde3e1;color:#b3261e;border:0}
 .emp:has(.late){box-shadow:0 0 0 2px #b3261e}
 .acts{padding:0 12px 10px}.acts .main{background:#3774a0}.acts .ghost{background:#f1f5f8;color:#47657b;border-color:#f1f5f8}
+.leave-box{background:#f7fafc;border:1px solid #d5e2eb;border-radius:12px;padding:10px;margin:6px 0}
+.leave-box small{display:block;color:#47657b;margin-bottom:4px}
 </style></head><body>
 <header><img src="logo.WEBP" alt="شعار توب سنتر" onerror="this.remove()"><h2>بريكات الكاشيرات</h2><p>توب سنتر</p></header>
 <form id="login"><input id="no" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="pin" type="password" placeholder="الرقم السري"><button>دخول</button></form>
@@ -52,7 +54,7 @@ const T={maghrib:['بريك المغرب',15],isha:['بريك العشاء',15],
 const D={cashier:'الكاشيرات',sales:'البائعات'};
 const R={employee:'موظف',manager:'مدير',admin:'مشرف'};
 const $=i=>document.getElementById(i);
-let emps=null,me=null,seen=null,audio=null,deptFilter='all';
+let emps=null,me=null,seen=null,audio=null,deptFilter='all',annualOpenId=null;
 const warned=new Set();
 const isOwner=()=>me&&me.role==='owner';
 const isAdmin=()=>me&&(me.role==='owner'||me.role==='admin');
@@ -73,6 +75,21 @@ function carry(data,id){const l=data.filter(x=>x.employee_id===id&&x.returned_at
 const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function workday(){return new Date(Date.now()-2*3600000).toISOString().slice(0,10)} // UTC+3 ناقص 5 ساعات
 function btn(text,fn){const b=el('button',text);b.onclick=async()=>{b.disabled=true;const {error}=await fn();if(error)alert(error.message);load()};return b}
+
+function resolveLeave(rows,empId,day){
+  const list=rows||[];
+  const annual=list.find(a=>a.employee_id===empId&&a.status==='annual'&&a.start_date&&a.end_date&&day>=a.start_date&&day<=a.end_date);
+  if(annual)return{status:'annual',row:annual,label:'🏖️ سنوية ('+annual.end_date+')'};
+  const todayRows=list.filter(a=>a.employee_id===empId&&a.workday===day);
+  const sick=todayRows.find(a=>a.status==='sick');
+  if(sick)return{status:'sick',row:sick,label:'🩺 مرضية'};
+  const off=todayRows.find(a=>a.status==='off');
+  if(off)return{status:'off',row:off,label:'🏖️ OFF'};
+  const absent=todayRows.find(a=>a.status==='absent');
+  if(absent)return{status:'absent',row:absent,label:'❌ غايب'};
+  return null;
+}
+
 async function load(){
   const {data:{session}}=await db.auth.getSession();
   $('login').hidden=!!session;$('out').hidden=!session;
@@ -119,9 +136,19 @@ async function load(){
     seen=ids;
     if(fresh.length){$('note').textContent='طلع بريك: '+fresh.map(x=>x.profiles.full_name).join('، ');$('note').hidden=false;beep(2)}
     if(!ids.size)$('note').hidden=true;
-    renderStaff(box,q.data,open,admin);
+    await renderStaff(box,q.data,open,admin);
     tick();
   }else{
+    const day=workday();
+    const {data:myAtt}=await db.from('attendance').select('*').eq('employee_id',me.id).or(`workday.eq.${day},status.eq.annual`);
+    const myLeave=resolveLeave(myAtt,me.id,day);
+    if(myLeave){
+      const msg=myLeave.status==='annual'
+        ?`أنت في إجازة سنوية من ${myLeave.row.start_date} إلى ${myLeave.row.end_date} (ترجع تلقائياً بعد انتهائها)`
+        :myLeave.status==='sick'?'مسجلة لك إجازة مرضية اليوم'
+        :myLeave.status==='off'?'يوم إجازة أسبوعية (OFF)':'مسجل غياب اليوم';
+      box.append(el('div',msg,'card ok'));
+    }
     for(const x of open){
       const c=el('div','','card busy big');
       c.dataset.name='';
@@ -130,10 +157,10 @@ async function load(){
     }
     tick();
     if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
-    else for(const [k,[n,d]] of Object.entries(T)){
+    else if(!myLeave)for(const [k,[n,d]] of Object.entries(T)){
       const extra=carry(q.data,me.id);
       if(k==='maghrib'&&extra)box.append(el('div','باقي لك من البريك السابق '+mmss(extra)+' وبينضاف على الجاي','card ok'));
-      const used=q.data.some(x=>x.employee_id===me.id&&x.workday===workday()&&x.break_type===k);
+      const used=q.data.some(x=>x.employee_id===me.id&&x.workday===day&&x.break_type===k);
       const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
     }
     await renderTeamBreaks(box,q.data);
@@ -146,30 +173,44 @@ function visibleStaff(){
   return list.filter(e=>e.department===me.department);
 }
 async function renderTeamBreaks(box,data){
-  const {data:mates}=await db.from('profiles').select('id,full_name,employee_no,department,role').eq('department',me.department).eq('role','employee').order('full_name');
+  const day=workday();
+  const [{data:mates},{data:att}]=await Promise.all([
+    db.from('profiles').select('id,full_name,employee_no,department,role').eq('department',me.department).eq('role','employee').order('full_name'),
+    db.from('attendance').select('*').or(`workday.eq.${day},status.eq.annual`)
+  ]);
   const peers=(mates||[]).filter(e=>e.id!==me.id);
   box.append(el('h3','وضع '+(D[me.department]||'القسم')+' الآن'));
   for(const e of peers){
     const x=data.find(o=>o.employee_id===e.id&&!o.returned_at);
+    const leave=!x?resolveLeave(att,e.id,day):null;
     const card=el('div','','emp'+(x?' busy':'')),head=el('div','','head'),who=el('span','','who');
     who.append(el('b',e.full_name),el('small',e.employee_no));
-    const pill=el('span',x?'':'على الكاشير','pill');
+    const pillText=x?'':leave?leave.label:'على الكاشير';
+    const pill=el('span',pillText,'pill');
+    if(leave){pill.style.background='#e8ecef';pill.style.color='#47657b'}
     if(x){pill.dataset.name='';pill.dataset.type=T[x.break_type][0];pill.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;pill.dataset.id=x.id}
     head.append(el('span',e.full_name.trim().charAt(0),'av'),who,pill);
     card.append(head);box.append(card);
   }
 }
 let openId=null;
-function renderStaff(box,data,open,canControl){
+async function renderStaff(box,data,open,canControl){
   const end=x=>+new Date(x.started_at)+x.allowed_seconds*1000;
   const rank=e=>{const x=open.find(o=>o.employee_id===e.id);return x?(Date.now()>end(x)?0:1):2};
-  for(const e of [...visibleStaff()].sort((a,b)=>rank(a)-rank(b))){
+  const list=[...visibleStaff()].sort((a,b)=>rank(a)-rank(b));
+  const day=workday();
+  const {data:att,error}=await db.from('attendance').select('*').or(`workday.eq.${day},status.eq.annual`);
+  for(const e of list){
     const x=open.find(o=>o.employee_id===e.id),left=carry(data,e.id);
+    const leave=!x?resolveLeave(att,e.id,day):null;
     const card=el('div','','emp'+(x?' busy':''));
     const head=el(canControl?'button':'div','','head'),who=el('span','','who');
     const deptTag=(isOwner()||isManager())?' • '+(D[e.department]||e.department):'';
-    who.append(el('b',e.full_name),el('small',e.employee_no+deptTag+(left&&!x?' • له باقي '+mmss(left):'')));
-    const pill=el('span',x?'':'على الكاشير','pill');
+    const leaveTag=leave&&leave.status==='annual'?` • سنوية ${leave.row.start_date} → ${leave.row.end_date}`:'';
+    who.append(el('b',e.full_name),el('small',e.employee_no+deptTag+leaveTag+(left&&!x?' • له باقي '+mmss(left):'')));
+    const pillText=x?'':leave?leave.label:'على الكاشير';
+    const pill=el('span',pillText,'pill');
+    if(leave){pill.style.background='#e8ecef';pill.style.color='#47657b'}
     if(x){pill.dataset.name='';pill.dataset.type=T[x.break_type][0];pill.dataset.end=end(x);pill.dataset.id=x.id}
     head.append(el('span',e.full_name.trim().charAt(0),'av'),who,pill);
     if(canControl)head.onclick=()=>{openId=openId===e.id?null:e.id;load()};
@@ -180,15 +221,69 @@ function renderStaff(box,data,open,canControl){
       if(x){
         act('✓ رجع','main','','admin_end_break',{p_id:x.id});
         act('إلغاء (انسجل بالغلط)','ghost','إلغاء بريك '+e.full_name+'؟','admin_cancel_break',{p_id:x.id});
-      }else for(const [k,[n,d]] of Object.entries(T)){
-        const u=data.find(o=>o.employee_id===e.id&&o.workday===workday()&&o.break_type===k);
-        if(u)act(n+' ✓ (فتحه من جديد)','ghost','فتح '+n+' مرة ثانية؟ بينمسح سجله','admin_cancel_break',{p_id:u.id});
-        else act('طلع: '+n+' '+mmss(d*60+left),'main','تسجيل طلوع '+e.full_name+' الآن؟','admin_start_break',{p_id:e.id,p_type:k});
+      }else{
+        if(!leave){
+          for(const [k,[n,d]] of Object.entries(T)){
+            const u=data.find(o=>o.employee_id===e.id&&o.workday===day&&o.break_type===k);
+            if(u)act(n+' ✓ (فتحه من جديد)','ghost','فتح '+n+' مرة ثانية؟ بينمسح سجله','admin_cancel_break',{p_id:u.id});
+            else act('طلع: '+n+' '+mmss(d*60+left),'main','تسجيل طلوع '+e.full_name+' الآن؟','admin_start_break',{p_id:e.id,p_type:k});
+          }
+        }
+        const clearLeave=()=>db.from('attendance').delete().eq('employee_id',e.id).eq('workday',day);
+        const setDayStatus=(label,status)=>{
+          const b=btn(label,async()=>{
+            const del=await clearLeave();
+            if(del.error)return del;
+            return db.from('attendance').upsert({employee_id:e.id,workday:day,status,start_date:null,end_date:null,marked_by:me.id});
+          });
+          b.className='ghost';acts.append(b);
+        };
+        if(leave){
+          const b=btn('✅ رجّعه مداوم',async()=>{
+            if(leave.status==='annual'&&leave.row.id){
+              return db.from('attendance').delete().eq('id',leave.row.id);
+            }
+            return db.from('attendance').delete().eq('employee_id',e.id).eq('workday',day);
+          });
+          b.className='ghost';acts.append(b);
+        }
+        if(leave?.status!=='off')setDayStatus('🏖️ إجازة أسبوعية OFF','off');
+        if(leave?.status!=='sick')setDayStatus('🩺 إجازة مرضية','sick');
+        if(leave?.status!=='absent')setDayStatus('❌ غايب','absent');
+
+        const toggleAnnual=el('button','📅 إجازة سنوية (تحديد تاريخ)','ghost');
+        toggleAnnual.onclick=()=>{annualOpenId=annualOpenId===e.id?null:e.id;load()};
+        acts.append(toggleAnnual);
+
+        if(annualOpenId===e.id){
+          const boxL=el('div','','leave-box');
+          boxL.append(el('small','تاريخ البداية'));
+          const d1=document.createElement('input');d1.type='date';d1.value=leave?.row?.start_date||day;
+          boxL.append(d1);
+          boxL.append(el('small','تاريخ النهاية (يرجع تلقائياً بعده)'));
+          const d2=document.createElement('input');d2.type='date';d2.value=leave?.row?.end_date||day;
+          boxL.append(d2);
+          const saveB=btn('حفظ الإجازة السنوية',async()=>{
+            if(!d1.value||!d2.value||d2.value<d1.value)return{error:{message:'تأكد من تاريخ البداية والنهاية'}};
+            if(leave?.row?.id&&leave.status==='annual'){
+              const r=await db.from('attendance').update({start_date:d1.value,end_date:d2.value,workday:d1.value,marked_by:me.id}).eq('id',leave.row.id);
+              if(!r.error)annualOpenId=null;
+              return r;
+            }
+            const r=await db.from('attendance').insert({employee_id:e.id,workday:d1.value,status:'annual',start_date:d1.value,end_date:d2.value,marked_by:me.id});
+            if(!r.error)annualOpenId=null;
+            return r;
+          });
+          saveB.className='main';
+          boxL.append(saveB);
+          acts.append(boxL);
+        }
       }
       card.append(acts);
     }
     box.append(card);
   }
+  if(error)box.append(el('div','تعذر تحميل الحضور: '+error.message,'card late'));
 }
 async function employees(){
   let q=db.from('profiles').select('*').neq('role','owner').order('full_name');
@@ -283,42 +378,10 @@ $('xls').onclick=async()=>{
   wb.Workbook={Views:[{RTL:true}]};
   XLSX.writeFile(wb,'تأخيرات-'+from.slice(0,7)+'.xlsx');
 };
-db.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},load).subscribe();
+db.channel('live')
+  .on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},load)
+  .on('postgres_changes',{event:'*',schema:'public',table:'attendance'},load)
+  .subscribe();
 setInterval(()=>{if(me)load()},10000);
-
-// تسجيل OFF / غايب من داخل بطاقة الموظف (للمالك والمشرف)
-const baseRenderStaff=renderStaff;
-renderStaff=async function(box,data,open,canControl){
-  const rank=e=>{const x=open.find(o=>o.employee_id===e.id);return x?(Date.now()>+new Date(x.started_at)+x.allowed_seconds*1000?0:1):2};
-  const list=[...visibleStaff()].sort((a,b)=>rank(a)-rank(b));
-  baseRenderStaff(box,data,open,canControl);
-  if(!canControl)return;
-  const cards=box.querySelectorAll('.emp'),day=workday();
-  const {data:att,error}=await db.from('attendance').select('*').eq('workday',day);
-  if(error){box.append(el('div','تعذر تحميل الحضور: '+error.message,'card late'));return}
-  list.forEach((e,i)=>{
-    const card=cards[i],status=att.find(a=>a.employee_id===e.id)?.status;
-    const off=status==='off'||status==='absent';
-    const onBreak=open.some(o=>o.employee_id===e.id);
-    if(off&&!onBreak){
-      const pill=card.querySelector('.pill');
-      pill.textContent=status==='off'?'🏖️ OFF':'❌ غايب';
-      pill.style.background='#e8ecef';pill.style.color='#47657b';
-    }
-    const acts=card.querySelector('.acts');
-    if(!acts||onBreak)return;
-    if(off)acts.textContent='';
-    const add=(label,value)=>{
-      const b=btn(label,()=>value
-        ?db.from('attendance').upsert({employee_id:e.id,workday:day,status:value,marked_by:me.id})
-        :db.from('attendance').delete().eq('employee_id',e.id).eq('workday',day));
-      b.className='ghost';acts.append(b);
-    };
-    if(off)add('✅ رجّعه مداوم','');
-    if(status!=='off')add('🏖️ إجازة أسبوعية OFF','off');
-    if(status!=='absent')add('❌ غايب','absent');
-  });
-};
 load();
-</script>
-</body></html>
+</script></body></html>

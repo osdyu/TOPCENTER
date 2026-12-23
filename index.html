@@ -86,12 +86,17 @@ async function load(){
   $('snd').hidden=false;
   const q=await db.from('break_sessions').select('*,profiles(full_name,employee_no,department)').or('returned_at.is.null,workday.eq.'+workday());
   if(q.error){$('app').textContent='تعذر التحميل: '+q.error.message;return}
-  if(board&&!emps){
-    await employees();
+  if(board){
+    if(!emps)await employees();
     $('tabs').hidden=false;
     const staffTabBtn=[...$('tabs').children].find(b=>b.dataset.t==='staffTab');
     if(staffTabBtn)staffTabBtn.hidden=!admin;
-    if(!admin&&!$('staffTab').hidden){$('staffTab').hidden=true}
+    if(!admin&&!$('staffTab').hidden){
+      $('staffTab').hidden=true;
+      for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.t==='app');
+      $('app').hidden=false;
+      $('repTab').hidden=true;
+    }
   }
   const box=$('app');box.textContent='';box.append(el('p','أهلاً، '+me.full_name+(isManager()?' (مدير - عرض وتقارير فقط)':'')));
   const open=q.data.filter(x=>!x.returned_at&&(board||x.employee_id===me.id));
@@ -110,17 +115,6 @@ async function load(){
     const late=visibleOpen.filter(x=>Date.now()>+new Date(x.started_at)+x.allowed_seconds*1000).length,row=el('div','','row');
     for(const [n,v] of [['الموظفين',pool.length],['في البريك',visibleOpen.length],['متأخر',late]]){const c=el('div',n,'card');c.prepend(el('b',v));row.append(c)}
     box.append(row);
-  }
-  for(const x of board?[]:open){
-    const c=el('div','','card busy'+(board?'':' big'));
-    c.dataset.name=board?x.profiles.full_name+' – '+x.profiles.employee_no+': ':'';
-    c.dataset.type=T[x.break_type][0];c.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;c.dataset.id=x.id;
-    box.append(c);
-  }
-  tick();
-  if(board){
-    const pool=visibleStaff();
-    const visibleOpen=open.filter(x=>pool.some(e=>e.id===x.employee_id));
     const ids=new Set(visibleOpen.map(x=>x.id)),fresh=seen?visibleOpen.filter(x=>!seen.has(x.id)):[];
     seen=ids;
     if(fresh.length){$('note').textContent='طلع بريك: '+fresh.map(x=>x.profiles.full_name).join('، ');$('note').hidden=false;beep(2)}
@@ -128,6 +122,13 @@ async function load(){
     renderStaff(box,q.data,open,admin);
     tick();
   }else{
+    for(const x of open){
+      const c=el('div','','card busy big');
+      c.dataset.name='';
+      c.dataset.type=T[x.break_type][0];c.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;c.dataset.id=x.id;
+      box.append(c);
+    }
+    tick();
     if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
     else for(const [k,[n,d]] of Object.entries(T)){
       const extra=carry(q.data,me.id);

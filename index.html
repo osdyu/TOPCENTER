@@ -41,7 +41,7 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 <h3>تعديل أو مسح كاشير</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير</button></form>
 </div>
 <div id="repTab" hidden>
-<h3>تأخيرات الشهر</h3><select id="emp"></select><select id="month"><option value="0">هذا الشهر</option><option value="1">الشهر الماضي</option><option value="2">قبل شهرين</option></select><div id="rep"></div>
+<h3>تأخيرات الشهر</h3><select id="emp"></select><select id="month"><option value="0">هذا الشهر</option><option value="1">الشهر الماضي</option><option value="2">قبل شهرين</option></select><button id="xls" type="button">⬇️ تصدير الشهر Excel</button><div id="rep"></div>
 </div>
 <button id="myBtn" hidden>تغيير رقمي السري</button><form id="my" hidden><input id="p1" type="password" placeholder="الرقم السري الجديد"><input id="p2" type="password" placeholder="أعد كتابته"><button>حفظ</button></form>
 <button id="out" hidden>خروج</button>
@@ -262,6 +262,27 @@ $('add').onsubmit=async e=>{e.preventDefault();if(!isAdmin())return;
   const {data,error}=await db.functions.invoke('create-employee',{body});
   if(error||data?.error){const d=error&&error.context?await error.context.json().catch(()=>null):data;alert('ما انضاف: '+((d&&d.error)||error?.message||''));return}
   e.target.reset();alert('تمت الإضافة');await employees();load()};
+$('xls').onclick=async()=>{
+  const list=(emps||[]).filter(e=>e.role==='employee');
+  const n=new Date(),m=+$('month').value,f=d=>d.toISOString().slice(0,10);
+  const from=f(new Date(Date.UTC(n.getFullYear(),n.getMonth()-m,1))),to=f(new Date(Date.UTC(n.getFullYear(),n.getMonth()-m+1,1)));
+  const {data,error}=await db.from('break_sessions').select('*').in('employee_id',list.map(e=>e.id)).gt('late_seconds',0).gte('workday',from).lt('workday',to).order('workday');
+  if(error){alert(error.message);return}
+  if(!window.XLSX){
+    const ok=await new Promise(r=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=()=>r(true);s.onerror=()=>r(false);document.head.append(s)});
+    if(!ok){alert('تعذر تحميل أداة Excel');return}
+  }
+  const min=x=>Math.ceil(x.late_seconds/60);
+  const sum=list.map(e=>{const l=data.filter(x=>x.employee_id===e.id);
+    return {'الاسم':e.full_name,'الرقم الوظيفي':e.employee_no,'القسم':D[e.department]||'','عدد التأخيرات':l.length,'مجموع الدقائق':l.reduce((a,x)=>a+min(x),0)}});
+  const det=data.map(x=>{const e=list.find(e=>e.id===x.employee_id);
+    return {'التاريخ':x.workday,'الاسم':e.full_name,'الرقم الوظيفي':e.employee_no,'البريك':T[x.break_type][0],'دقائق التأخير':min(x)}});
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sum),'الملخص');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(det),'التفاصيل');
+  wb.Workbook={Views:[{RTL:true}]};
+  XLSX.writeFile(wb,'تأخيرات-'+from.slice(0,7)+'.xlsx');
+};
 db.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},load).subscribe();
 setInterval(()=>{if(me)load()},10000);
 load();

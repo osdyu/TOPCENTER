@@ -15,7 +15,7 @@ body{background:#f3f7fa;color:#1d3344}
 header{background:#fff;border-radius:16px;border-bottom:5px solid #ee9a4a;padding:14px;text-align:center;margin-bottom:14px;box-shadow:0 3px 14px #3774a022}
 header img{display:block;margin:0 auto 6px;max-width:75%;max-height:80px}
 header h2{margin:0;color:#3774a0;font-size:1.35rem}header p{margin:0;color:#6b8598;font-size:.9rem}
-input,select{border-color:#cddde8;background:#fff;color:#1d3344;border-radius:12px}
+input,select{border-color:#cddde8;background:#fff;color:#1d3344;border-radius:12px;min-width:0}
 input:focus,select:focus{outline:3px solid #3774a055;border-color:#3774a0}
 button{background:#3774a0;border-color:#3774a0;border-radius:12px}
 .tabs button{background:#fff;color:#3774a0}.tabs button.on{background:#3774a0;color:#fff;box-shadow:inset 0 -4px #ee9a4a}
@@ -30,12 +30,19 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 .emp.busy .pill{background:#ffeed9;color:#8a4d0b}.emp .pill.late{background:#fde3e1;color:#b3261e;border:0}
 .emp:has(.late){box-shadow:0 0 0 2px #b3261e}
 .acts{padding:0 12px 10px}.acts .main{background:#3774a0}.acts .ghost{background:#f1f5f8;color:#47657b;border-color:#f1f5f8}
-.att-panel{background:#fff;border-radius:16px;padding:12px;margin:10px 0;box-shadow:0 2px 12px #3774a018;border-right:8px solid #ee9a4a}
-.att-panel h4{margin:0 0 8px;color:#3774a0;font-size:1rem}
-.att-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.att-grid button{margin:0;padding:10px;font-size:.9rem}
-.ghost-btn{background:#f1f5f8;color:#47657b;border-color:#d5e2eb}
-.dates-row{display:flex;gap:6px;margin-top:6px}.dates-row>div{flex:1}.dates-row small{display:block;color:#6b8598;font-size:.8rem}
+.att-bar{background:#fff;border-radius:16px;padding:10px 12px;margin:10px 0;box-shadow:0 2px 12px #3774a018;border-right:5px solid #3774a0}
+.att-top{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.att-top select{margin:0;padding:9px 10px;font-size:.92rem;flex:1}
+.att-sub{font-size:.82rem;color:#6b8598;margin:0 0 6px}
+.att-pills{display:flex;flex-wrap:wrap;gap:6px}
+.att-pills button{flex:1 1 calc(33.33% - 6px);margin:0;padding:8px 6px;font-size:.84rem;background:#f1f5f8;color:#1d3344;border:1px solid #d5e2eb;border-radius:10px}
+.att-pills button.ok-btn{background:#e3f5ea;color:#177a47;border-color:#b7e2c7}
+.att-pills button.on-btn{background:#3774a0;color:#fff;border-color:#3774a0}
+.annual-box{margin-top:8px;padding-top:8px;border-top:1px dashed #d5e2eb}
+.annual-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.annual-grid label{display:block;font-size:.78rem;color:#6b8598;margin-bottom:2px}
+.annual-grid input{margin:0;padding:8px;font-size:.85rem;width:100%}
+.annual-box .save-annual{margin-top:8px;padding:9px;font-size:.9rem}
 </style></head><body>
 <header><img src="logo.WEBP" alt="شعار توب سنتر" onerror="this.remove()"><h2>بريكات الكاشيرات</h2><p>توب سنتر</p></header>
 <form id="login"><input id="no" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="pin" type="password" placeholder="الرقم السري"><button>دخول</button></form>
@@ -58,7 +65,7 @@ const T={maghrib:['بريك المغرب',15],isha:['بريك العشاء',15],
 const D={cashier:'الكاشيرات',sales:'البائعات'};
 const R={employee:'موظف',manager:'مدير',admin:'مشرف'};
 const $=i=>document.getElementById(i);
-let emps=null,me=null,seen=null,audio=null,deptFilter='all',selectedAttEmpId=null,loading=false,busyAction=false;
+let emps=null,me=null,seen=null,audio=null,deptFilter='all',selectedAttEmpId=null,annualOpen=false,loading=false,busyAction=false;
 let lastSessions=[],lastOpen=[],lastAtt=[];
 const warned=new Set();
 const isOwner=()=>me&&me.role==='owner';
@@ -82,10 +89,10 @@ function workday(){return new Date(Date.now()-2*3600000).toISOString().slice(0,1
 function btn(text,fn){const b=el('button',text);b.onclick=async()=>{if(busyAction)return;busyAction=true;b.disabled=true;try{const {error}=await fn();if(error)alert(error.message);await load()}finally{busyAction=false}};return b}
 
 function resolveLeave(rows,empId,day){
-  const list=rows||[];
-  const annual=list.find(a=>a.employee_id===empId&&a.status==='annual'&&a.start_date&&a.end_date&&day>=a.start_date&&day<=a.end_date);
+  const list=(rows||[]).filter(a=>a.employee_id===empId&&['off','absent','annual','sick'].includes(a.status));
+  const annual=list.find(a=>a.status==='annual'&&a.start_date&&a.end_date&&day>=a.start_date&&day<=a.end_date);
   if(annual)return{status:'annual',row:annual,label:'🏖️ سنوية ('+annual.end_date+')'};
-  const todayRows=list.filter(a=>a.employee_id===empId&&a.workday===day);
+  const todayRows=list.filter(a=>a.workday===day);
   const sick=todayRows.find(a=>a.status==='sick');
   if(sick)return{status:'sick',row:sick,label:'🩺 مرضية'};
   const off=todayRows.find(a=>a.status==='off');
@@ -189,64 +196,73 @@ async function load(){
 }
 
 function renderAttendancePanel(box,pool,day){
-  const panel=el('div','','att-panel');
-  panel.append(el('h4','تسجيل حضور / إجازة (قائمة مستقلة)'));
+  const panel=el('div','','att-bar');
+  const top=el('div','','att-top');
   const sel=document.createElement('select');
   for(const e of pool){
     const lv=resolveLeave(lastAtt,e.id,day);
-    const o=el('option',e.full_name+' – '+e.employee_no+(lv?' ('+lv.label+')':''));
+    const o=el('option',e.full_name+' • '+(lv?lv.label:'مداوم'));
     o.value=e.id;
     if(e.id===selectedAttEmpId)o.selected=true;
     sel.append(o);
   }
-  sel.onchange=()=>{selectedAttEmpId=sel.value;load()};
-  panel.append(sel);
+  sel.onchange=()=>{selectedAttEmpId=sel.value;annualOpen=false;load()};
+  top.append(sel);
+  panel.append(top);
 
   const empId=sel.value;
   const currentLeave=resolveLeave(lastAtt,empId,day);
-  if(currentLeave){
-    const info=currentLeave.status==='annual'
-      ?`الحالة الحالية: إجازة سنوية (${currentLeave.row.start_date} إلى ${currentLeave.row.end_date})`
-      :`الحالة الحالية: ${currentLeave.label}`;
-    panel.append(el('small',info));
-  }
+  panel.append(el('p',currentLeave
+    ?(currentLeave.status==='annual'?`إجازة سنوية (${currentLeave.row.start_date} ← ${currentLeave.row.end_date})`:`الحالة: ${currentLeave.label}`)
+    :'الحالة: مداوم','att-sub'));
 
-  const grid=el('div','','att-grid');
-  const setStatus=(label,status,cls)=>{
+  const pills=el('div','','att-pills');
+  const setStatus=(label,status)=>{
     const b=btn(label,async()=>{
       await db.from('attendance').delete().eq('employee_id',empId).eq('workday',day);
       return db.from('attendance').upsert({employee_id:empId,workday:day,status,start_date:null,end_date:null,marked_by:me.id});
     });
-    if(cls)b.className=cls;
-    grid.append(b);
+    if(currentLeave?.status===status)b.classList.add('on-btn');
+    pills.append(b);
   };
-  setStatus('🏖️ OFF','off','ghost-btn');
-  setStatus('🩺 مرضية','sick','ghost-btn');
-  setStatus('❌ غايب','absent','ghost-btn');
+  setStatus('🏖️ OFF','off');
+  setStatus('🩺 مرضية','sick');
+  setStatus('❌ غايب','absent');
 
-  const clearBtn=btn('✅ رجّعه مداوم',async()=>{
-    if(currentLeave?.status==='annual'&&currentLeave.row.workday){
-      return db.from('attendance').delete().eq('employee_id',empId).eq('workday',currentLeave.row.workday);
-    }
-    return db.from('attendance').delete().eq('employee_id',empId).eq('workday',day);
-  });
-  clearBtn.className='ghost-btn';
-  grid.append(clearBtn);
-  panel.append(grid);
+  const annualBtn=el('button','📅 سنوية');
+  if(annualOpen||currentLeave?.status==='annual')annualBtn.classList.add('on-btn');
+  annualBtn.onclick=()=>{annualOpen=!annualOpen;load()};
+  pills.append(annualBtn);
 
-  const dRow=el('div','','dates-row');
-  const w1=el('div','');w1.append(el('small','بداية السنوية'));
-  const d1=document.createElement('input');d1.type='date';d1.value=currentLeave?.row?.start_date||day;w1.append(d1);
-  const w2=el('div','');w2.append(el('small','نهاية السنوية'));
-  const d2=document.createElement('input');d2.type='date';d2.value=currentLeave?.row?.end_date||day;w2.append(d2);
-  dRow.append(w1,w2);
-  panel.append(dRow);
+  if(currentLeave){
+    const clearBtn=btn('✅ رجّعه مداوم',async()=>{
+      const targetDay=currentLeave.status==='annual'&&currentLeave.row.workday?currentLeave.row.workday:day;
+      return db.from('attendance').delete().eq('employee_id',empId).eq('workday',targetDay);
+    });
+    clearBtn.classList.add('ok-btn');
+    pills.append(clearBtn);
+  }
+  panel.append(pills);
 
-  const saveAnnual=btn('📅 حفظ إجازة سنوية (ترجع تلقائياً)',async()=>{
-    if(!d1.value||!d2.value||d2.value<d1.value)return{error:{message:'تأكد من تاريخ البداية والنهاية'}};
-    return db.from('attendance').upsert({employee_id:empId,workday:d1.value,status:'annual',start_date:d1.value,end_date:d2.value,marked_by:me.id});
-  });
-  panel.append(saveAnnual);
+  if(annualOpen){
+    const boxA=el('div','','annual-box');
+    const grid=el('div','','annual-grid');
+    const l1=el('div','');l1.append(el('label','من'));
+    const d1=document.createElement('input');d1.type='date';d1.value=currentLeave?.row?.start_date||day;l1.append(d1);
+    const l2=el('div','');l2.append(el('label','إلى'));
+    const d2=document.createElement('input');d2.type='date';d2.value=currentLeave?.row?.end_date||day;l2.append(d2);
+    grid.append(l1,l2);
+    boxA.append(grid);
+    const saveB=btn('حفظ الإجازة السنوية',async()=>{
+      if(!d1.value||!d2.value||d2.value<d1.value)return{error:{message:'تأكد من تاريخ البداية والنهاية'}};
+      const r=await db.from('attendance').upsert({employee_id:empId,workday:d1.value,status:'annual',start_date:d1.value,end_date:d2.value,marked_by:me.id});
+      if(!r.error)annualOpen=false;
+      return r;
+    });
+    saveB.classList.add('save-annual');
+    boxA.append(saveB);
+    panel.append(boxA);
+  }
   box.append(panel);
 }
 
@@ -280,7 +296,7 @@ function buildActs(e,x,leave,day,left){
     act('✓ رجع','main','','admin_end_break',{p_id:x.id});
     act('إلغاء (انسجل بالغلط)','ghost','إلغاء بريك '+e.full_name+'؟','admin_cancel_break',{p_id:x.id});
   }else if(leave){
-    acts.append(el('small','مسجل '+leave.label+' — غيّر حالته من القائمة بالأعلى'));
+    acts.append(el('small','مسجل '+leave.label+' — غيّر حالته من الشريط بالأعلى'));
   }else{
     for(const [k,[n,d]] of Object.entries(T)){
       const u=lastSessions.find(o=>o.employee_id===e.id&&o.workday===day&&o.break_type===k);
@@ -417,6 +433,6 @@ db.channel('live')
   .on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},()=>{if(!loading&&!busyAction&&!openId)load()})
   .on('postgres_changes',{event:'*',schema:'public',table:'attendance'},()=>{if(!loading&&!busyAction&&!openId)load()})
   .subscribe();
-setInterval(()=>{if(me&&!openId&&!loading&&!busyAction)load()},20000);
+setInterval(()=>{if(me&&!openId&&!annualOpen&&!loading&&!busyAction)load()},20000);
 load();
 </script></body></html>

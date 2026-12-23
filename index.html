@@ -52,6 +52,10 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 <div id="tabs" class="row tabs" hidden><button data-t="app" class="on">المتابعة</button><button data-t="repTab">التقارير</button><button data-t="staffTab">الموظفين</button></div>
 <div id="app"></div>
 <div id="staffTab" hidden>
+<div id="branchBox" hidden>
+<h3>إضافة فرع</h3>
+<form id="addBranch"><input id="bname" placeholder="اسم الفرع (مثال: فرع العليا)"><button>إضافة فرع</button></form>
+</div>
 <h3>إضافة موظف</h3><form id="add"><input id="name" placeholder="الاسم"><input id="eno" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="epin" placeholder="رقم سري (6 خانات أو أكثر)"><select id="erole" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><select id="ebranch" hidden></select><label id="eallWrap" class="chk-line" hidden><input type="checkbox" id="eall"> يشوف كل الفروع</label><button>أضف</button></form>
 <h3>تعديل أو مسح كاشير</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><select id="ebranch2" hidden></select><label id="eallWrap2" class="chk-line" hidden><input type="checkbox" id="eall2"> يشوف كل الفروع</label><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير</button></form>
 </div>
@@ -67,7 +71,7 @@ const T={maghrib:['بريك المغرب',15],isha:['بريك العشاء',15],
 const D={cashier:'الكاشيرات',sales:'البائعات'};
 const R={employee:'موظف',manager:'مدير',admin:'مشرف'};
 const $=i=>document.getElementById(i);
-let emps=null,branches=[],me=null,seen=null,audio=null,deptFilter='all',branchFilter='all',selectedAttEmpId=null,annualOpen=false,loading=false,busyAction=false;
+let emps=null,branches=[],me=null,seen=null,audio=null,deptFilter='all',branchFilter='all',selectedAttEmpId=null,annualOpen=false,loading=false,busyAction=false,branchAlerted=false;
 let lastSessions=[],lastOpen=[],lastAtt=[];
 const warned=new Set();
 const isOwner=()=>me&&me.role==='owner';
@@ -93,12 +97,20 @@ function workday(){return new Date(Date.now()-2*3600000).toISOString().slice(0,1
 function btn(text,fn){const b=el('button',text);b.onclick=async()=>{if(busyAction)return;busyAction=true;b.disabled=true;try{const {error}=await fn();if(error)alert(error.message);await load()}finally{busyAction=false}};return b}
 
 async function loadBranches(){
-  const {data}=await db.from('branches').select('*').order('name');
+  const {data,error}=await db.from('branches').select('*').order('name');
+  if(error){
+    if(!branchAlerted){branchAlerted=true;alert('خطأ تحميل الفروع: '+error.message)}
+    return;
+  }
   branches=data||[];
   for(const id of ['ebranch','ebranch2']){
     const s=$(id);if(!s)continue;
     const prev=s.value;
     s.textContent='';
+    if(!branches.length){
+      const o=el('option','لا توجد فروع');o.value='';s.append(o);
+      continue;
+    }
     for(const b of branches){
       const o=el('option',b.name);o.value=b.id;s.append(o);
     }
@@ -132,8 +144,9 @@ async function load(){
     const p=await db.from('profiles').select('*').eq('id',session.user.id).single();
     if(p.error){$('app').textContent='تعذر تحميل الحساب: '+p.error.message;return}
     me=p.data;
-    if(!branches.length)await loadBranches();
+    await loadBranches();
     const admin=isAdmin(),board=canViewBoard(),owner=isOwner();
+    $('branchBox').hidden=!owner;
     $('erole').hidden=$('edept').hidden=$('erole2').hidden=$('edept2').hidden=!owner;
     $('ebranch').hidden=$('ebranch2').hidden=$('eallWrap').hidden=$('eallWrap2').hidden=!owner;
     $('snd').hidden=false;
@@ -163,13 +176,13 @@ async function load(){
     const open=lastSessions.filter(x=>!x.returned_at&&(board||x.employee_id===me.id));
     lastOpen=open;
     if(board){
-      if(canAllBranches()&&branches.length>1){
+      if(canAllBranches()&&branches.length>0){
         const bs=document.createElement('select');
         const allOpt=el('option','كل الفروع');allOpt.value='all';bs.append(allOpt);
         for(const b of branches){
           const o=el('option',b.name);o.value=b.id;bs.append(o);
         }
-        bs.value=branchFilter;
+        bs.value=branches.some(b=>b.id===branchFilter)?branchFilter:'all';
         bs.onchange=()=>{branchFilter=bs.value;selectedAttEmpId=null;load()};
         box.append(bs);
       }
@@ -439,6 +452,11 @@ function fill(){
   }
 }
 $('who').onchange=fill;
+$('addBranch').onsubmit=async ev=>{ev.preventDefault();if(!isOwner())return;
+  const name=$('bname').value.trim();if(!name)return;
+  const {error}=await db.from('branches').insert({name});
+  if(error){alert('ما انضاف الفرع: '+error.message);return}
+  $('bname').value='';alert('تمت إضافة الفرع');await loadBranches();load()};
 $('edit').onsubmit=async ev=>{ev.preventDefault();if(!isAdmin())return;
   const id=$('who').value,name=$('ename').value.trim(),no=$('eno2').value.trim(),pin=$('newpin').value,role=$('erole2').value,dept=$('edept2').value,br=$('ebranch2').value||null,allB=$('eall2').checked;
   if(!id||!name||!/^[0-9]+$/.test(no)){alert('اكتب الاسم، والرقم الوظيفي أرقام إنجليزية');return}

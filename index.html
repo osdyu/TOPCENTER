@@ -82,7 +82,8 @@ async function load(){
   if(p.error){$('app').textContent='تعذر تحميل الحساب: '+p.error.message;return}
   me=p.data;
   const admin=isAdmin(),board=canViewBoard();
-  $('erole').hidden=$('edept').hidden=$('erole2').hidden=$('edept2').hidden=!isOwner();$('snd').hidden=false;
+  $('erole').hidden=$('edept').hidden=$('erole2').hidden=$('edept2').hidden=!isOwner();
+  $('snd').hidden=false;
   const q=await db.from('break_sessions').select('*,profiles(full_name,employee_no,department)').or('returned_at.is.null,workday.eq.'+workday());
   if(q.error){$('app').textContent='تعذر التحميل: '+q.error.message;return}
   if(board){
@@ -90,8 +91,10 @@ async function load(){
     $('tabs').hidden=false;
     const staffTabBtn=[...$('tabs').children].find(b=>b.dataset.t==='staffTab');
     if(staffTabBtn)staffTabBtn.hidden=!admin;
-    if(!admin&&!$('staffTab').hidden){$('staffTab').hidden=true;
-      for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.t==='app');$('app').hidden=false;
+    if(!admin&&!$('staffTab').hidden){
+      $('staffTab').hidden=true;
+      for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.t==='app');
+      $('app').hidden=false;
       $('repTab').hidden=true;
     }
   }
@@ -217,3 +220,49 @@ async function report(){
   if(error){box.textContent=error.message;return}
   box.append(el('p','عدد التأخيرات: '+data.length+'، المجموع: '+data.reduce((a,x)=>a+Math.ceil(x.late_seconds/60),0)+' دقيقة'));
   for(const x of data)box.append(el('div',x.workday+'، '+T[x.break_type][0]+': '+Math.ceil(x.late_seconds/60)+' دقيقة','card'));
+}
+for(const b of $('tabs').children)b.onclick=()=>{
+  if(b.dataset.t==='staffTab'&&!isAdmin())return;
+  for(const x of $('tabs').children){x.classList.toggle('on',x===b);$(x.dataset.t).hidden=x!==b}
+  if(b.dataset.t==='repTab')report();
+};
+$('myBtn').onclick=()=>$('my').hidden=!$('my').hidden;
+$('my').onsubmit=async e=>{e.preventDefault();const p=$('p1').value;
+  if(p.length<6||p!==$('p2').value){alert('لازم 6 خانات أو أكثر، والخانتين متطابقة');return}
+  const {error}=await db.auth.updateUser({password:p});
+  if(error){alert('ما تغير: '+error.message);return}
+  e.target.reset();e.target.hidden=true;alert('تغير رقمك السري')};
+function fill(){const e=(emps||[]).find(x=>x.id===$('who').value);$('ename').value=e?e.full_name:'';$('eno2').value=e?e.employee_no:'';$('newpin').value='';if(e){$('erole2').value=e.role||'employee';$('edept2').value=e.department||'cashier'}}
+$('who').onchange=fill;
+$('edit').onsubmit=async ev=>{ev.preventDefault();if(!isAdmin())return;
+  const id=$('who').value,name=$('ename').value.trim(),no=$('eno2').value.trim(),pin=$('newpin').value,role=$('erole2').value,dept=$('edept2').value;
+  if(!id||!name||!/^[0-9]+$/.test(no)){alert('اكتب الاسم، والرقم الوظيفي أرقام إنجليزية');return}
+  if(pin&&pin.length<6){alert('الرقم السري 6 خانات أو أكثر');return}
+  let r=await db.rpc('admin_update_employee',isOwner()?{p_id:id,p_name:name,p_no:no,p_role:role,p_department:dept}:{p_id:id,p_name:name,p_no:no});
+  if(!r.error&&pin)r=await db.rpc('admin_set_pin',{p_id:id,p_pin:pin});
+  if(r.error){alert('ما انحفظ: '+r.error.message);return}
+  alert('تم الحفظ');await employees();load()};
+$('del').onclick=async()=>{if(!isAdmin())return;
+  const e=(emps||[]).find(x=>x.id===$('who').value);if(!e)return;
+  if(!confirm('مسح '+e.full_name+' نهائياً مع كل سجل تأخيراته؟'))return;
+  const {error}=await db.rpc('admin_delete_employee',{p_id:e.id});
+  if(error){alert('ما انمسح: '+error.message);return}
+  alert('تم المسح');await employees();load()};
+$('snd').onclick=()=>{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();beep(1);$('snd').textContent='🔔 الصوت شغّال'};
+setInterval(tick,1000);
+$('emp').onchange=$('month').onchange=report;
+$('login').onsubmit=async e=>{e.preventDefault();const {error}=await db.auth.signInWithPassword({email:$('no').value.trim()+'@cashier.local',password:$('pin').value});if(error)alert('تأكد من الرقم الوظيفي والرقم السري');load()};
+$('out').onclick=async()=>{$('out').disabled=true;
+  try{await Promise.race([db.auth.signOut({scope:'local'}),new Promise(r=>setTimeout(r,3000))])}catch(e){}
+  for(const k of Object.keys(localStorage))if(k.startsWith('sb-'))localStorage.removeItem(k);
+  location.reload()};
+$('add').onsubmit=async e=>{e.preventDefault();if(!isAdmin())return;
+  const body={full_name:$('name').value.trim(),employee_no:$('eno').value.trim(),pin:$('epin').value};
+  if(isOwner()){body.role=$('erole').value;body.department=$('edept').value}
+  const {data,error}=await db.functions.invoke('create-employee',{body});
+  if(error||data?.error){const d=error&&error.context?await error.context.json().catch(()=>null):data;alert('ما انضاف: '+((d&&d.error)||error?.message||''));return}
+  e.target.reset();alert('تمت الإضافة');await employees();load()};
+db.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},load).subscribe();
+setInterval(()=>{if(me)load()},10000);
+load();
+</script></body></html>

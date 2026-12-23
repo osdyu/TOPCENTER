@@ -88,7 +88,7 @@ async function load(){
   const open=q.data.filter(x=>!x.returned_at&&(admin||x.employee_id===me.id));
   if(admin){
     if(isOwner()){
-      const fl=el('div','row tabs');
+      const fl=el('div','','row tabs');
       for(const [k,lbl] of [['all','الكل'],['cashier',D.cashier],['sales',D.sales]]){
         const fb=el('button',lbl,deptFilter===k?'on':'');
         fb.onclick=()=>{deptFilter=k;load()};

@@ -494,24 +494,60 @@ $('add').onsubmit=async e=>{e.preventDefault();if(!isAdmin())return;
   e.target.reset();alert('تمت الإضافة');await employees();load()};
 $('xls').onclick=async()=>{
   const list=visibleStaff();
+  if(!list.length){alert('لا يوجد موظفون للتصدير');return}
+  const ids=list.map(e=>e.id);
   const n=new Date(),m=+$('month').value,f=d=>d.toISOString().slice(0,10);
   const from=f(new Date(Date.UTC(n.getFullYear(),n.getMonth()-m,1))),to=f(new Date(Date.UTC(n.getFullYear(),n.getMonth()-m+1,1)));
-  const {data,error}=await db.from('break_sessions').select('*').in('employee_id',list.map(e=>e.id)).gt('late_seconds',0).gte('workday',from).lt('workday',to).order('workday');
-  if(error){alert(error.message);return}
+  const [brRes,attRes]=await Promise.all([
+    db.from('break_sessions').select('*').in('employee_id',ids).gt('late_seconds',0).gte('workday',from).lt('workday',to).order('workday'),
+    db.from('attendance').select('*').in('employee_id',ids).or(`and(workday.gte.${from},workday.lt.${to}),and(status.eq.annual,start_date.lt.${to},end_date.gte.${from})`).order('workday')
+  ]);
+  if(brRes.error||attRes.error){alert((brRes.error||attRes.error).message);return}
   if(!window.XLSX){
     const ok=await new Promise(r=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=()=>r(true);s.onerror=()=>r(false);document.head.append(s)});
     if(!ok){alert('تعذر تحميل أداة Excel');return}
   }
+  const attMap=new Map();
+  for(const row of (attRes.data||[])){
+    const key=row.status==='annual'
+      ?`${row.employee_id}|annual|${row.start_date||row.workday}|${row.end_date||row.workday}`
+      :`${row.employee_id}|day|${row.workday}`;
+    attMap.set(key,row);
+  }
+  const cleanAtt=[...attMap.values()];
   const min=x=>Math.ceil(x.late_seconds/60);
-  const sum=list.map(e=>{const l=data.filter(x=>x.employee_id===e.id);
-    return {'الاسم':e.full_name,'الرقم الوظيفي':e.employee_no,'الفرع':branchName(e.branch_id),'القسم':D[e.department]||'','عدد التأخيرات':l.length,'مجموع الدقائق':l.reduce((a,x)=>a+min(x),0)}});
-  const det=data.map(x=>{const e=list.find(e=>e.id===x.employee_id);
-    return {'التاريخ':x.workday,'الاسم':e.full_name,'الرقم الوظيفي':e.employee_no,'الفرع':branchName(e.branch_id),'البريك':T[x.break_type][0],'دقائق التأخير':min(x)}});
+  const statusLabel=s=>({off:'OFF',sick:'إجازة مرضية',absent:'غايب',annual:'إجازة سنوية'}[s]||s);
+  const sum=list.map(e=>{
+    const lates=(brRes.data||[]).filter(x=>x.employee_id===e.id);
+    const atts=cleanAtt.filter(x=>x.employee_id===e.id);
+    return {
+      'الاسم':e.full_name,
+      'الرقم الوظيفي':e.employee_no,
+      'الفرع':branchName(e.branch_id),
+      'القسم':D[e.department]||'',
+      'عدد التأخيرات':lates.length,
+      'دقائق التأخير':lates.reduce((a,x)=>a+min(x),0),
+      'أيام OFF':atts.filter(x=>x.status==='off').length,
+      'إجازات مرضية':atts.filter(x=>x.status==='sick').length,
+      'غياب':atts.filter(x=>x.status==='absent').length,
+      'إجازات سنوية':atts.filter(x=>x.status==='annual').length
+    };
+  });
+  const latesSheet=(brRes.data||[]).map(x=>{
+    const e=list.find(p=>p.id===x.employee_id)||{};
+    return {'التاريخ':x.workday,'الاسم':e.full_name||'','الرقم الوظيفي':e.employee_no||'','الفرع':branchName(e.branch_id),'البريك':T[x.break_type]?.[0]||x.break_type,'دقائق التأخير':min(x)};
+  });
+  const attSheet=cleanAtt.map(x=>{
+    const e=list.find(p=>p.id===x.employee_id)||{};
+    return {'تاريخ التسجيل':x.workday,'الاسم':e.full_name||'','الرقم الوظيفي':e.employee_no||'','الفرع':branchName(e.branch_id),'الحالة':statusLabel(x.status),'من':x.start_date||x.workday,'إلى':x.end_date||x.workday};
+  });
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sum),'الملخص');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(det),'التفاصيل');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(latesSheet),'التأخيرات');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(attSheet),'الإجازات_والغياب');
   wb.Workbook={Views:[{RTL:true}]};
-  XLSX.writeFile(wb,'تأخيرات-'+from.slice(0,7)+'.xlsx');
+  const branchTag=(canAllBranches()&&branchFilter!=='all')?'-'+branchName(branchFilter):'';
+  XLSX.writeFile(wb,'تقرير'+branchTag+'-'+from.slice(0,7)+'.xlsx');
 };
 db.channel('live')
   .on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},()=>{if(!loading&&!busyAction&&!openId)load()})

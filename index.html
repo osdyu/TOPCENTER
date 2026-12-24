@@ -3,7 +3,7 @@
 <meta name="theme-color" content="#3774a0"><link rel="apple-touch-icon" href="logo.WEBP"><title>بريكات الكاشيرات</title>
 <style>
 body{font:16px/1.6 Tahoma,sans-serif;background:#eef2f1;color:#14302b;max-width:32rem;margin:auto;padding:16px}
-input,button,select{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:4px 0;border-radius:8px;border:1px solid #cfdbd8}
+input,button,select,textarea{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:4px 0;border-radius:8px;border:1px solid #cfdbd8}
 button{background:#0f6e5c;color:#fff;font-weight:bold}
 .card{background:#fff;border-radius:10px;padding:12px;margin:8px 0}.late{border:2px solid #b3261e;color:#b3261e}
 .card{border-right:10px solid #9fb5af;color:#14302b}.ok{border-right-color:#1c9a5b}.busy{border-right-color:#e8a317;background:#fff5da}.late{border:2px solid #b3261e;border-right-width:10px;color:#b3261e;background:#fdecea}
@@ -15,8 +15,8 @@ body{background:#f3f7fa;color:#1d3344}
 header{background:#fff;border-radius:16px;border-bottom:5px solid #ee9a4a;padding:14px;text-align:center;margin-bottom:14px;box-shadow:0 3px 14px #3774a022}
 header img{display:block;margin:0 auto 6px;max-width:75%;max-height:80px}
 header h2{margin:0;color:#3774a0;font-size:1.35rem}header p{margin:0;color:#6b8598;font-size:.9rem}
-input,select{border-color:#cddde8;background:#fff;color:#1d3344;border-radius:12px;min-width:0}
-input:focus,select:focus{outline:3px solid #3774a055;border-color:#3774a0}
+input,select,textarea{border-color:#cddde8;background:#fff;color:#1d3344;border-radius:12px;min-width:0}
+input:focus,select:focus,textarea:focus{outline:3px solid #3774a055;border-color:#3774a0}
 button{background:#3774a0;border-color:#3774a0;border-radius:12px}
 .tabs button{background:#fff;color:#3774a0}.tabs button.on{background:#3774a0;color:#fff;box-shadow:inset 0 -4px #ee9a4a}
 h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
@@ -34,6 +34,7 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 .att-top{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 .att-top select{margin:0;padding:9px 10px;font-size:.92rem;flex:1}
 .att-top input[type="date"]{margin:0;padding:8px 6px;font-size:.85rem;max-width:9.5rem;flex:none}
+.today-btn{width:auto;flex:none;margin:0;padding:8px 10px;font-size:.82rem;background:#f1f5f8;color:#3774a0;border:1px solid #cddde8;border-radius:10px}
 .att-sub{font-size:.82rem;color:#6b8598;margin:0 0 6px}
 .att-pills{display:flex;flex-wrap:wrap;gap:6px}
 .att-pills button{flex:1 1 calc(33.33% - 6px);margin:0;padding:8px 6px;font-size:.84rem;background:#f1f5f8;color:#1d3344;border:1px solid #d5e2eb;border-radius:10px}
@@ -46,10 +47,18 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 .annual-box .save-annual{margin-top:8px;padding:9px;font-size:.9rem}
 .chk-line{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #cddde8;border-radius:12px;padding:10px 12px;margin:4px 0;font-size:.92rem;color:#1d3344}
 .chk-line input{width:auto;margin:0;transform:scale(1.15)}
+.note-box{background:#fff;border-radius:16px;padding:12px;margin:10px 0;box-shadow:0 2px 12px #3774a018;border-right:5px solid #ee9a4a}
+.note-box b{display:block;color:#3774a0;margin-bottom:4px;font-size:.95rem}
+.note-box p{margin:0;white-space:pre-wrap;color:#1d3344;font-size:.92rem}
+.note-box textarea{min-height:68px;resize:vertical;margin:6px 0}
+.note-actions{display:flex;gap:8px}
+.note-actions button{margin:0;padding:9px 12px;font-size:.88rem}
+.note-actions .clear-note{background:#f1f5f8;color:#47657b;border-color:#cddde8;max-width:7rem}
 </style></head><body>
 <header><img src="logo.WEBP" alt="شعار توب سنتر" onerror="this.remove()"><h2>بريكات الكاشيرات</h2><p>توب سنتر</p></header>
 <form id="login"><input id="no" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="pin" type="password" placeholder="الرقم السري"><button>دخول</button></form>
-<button id="snd" hidden>🔔 شغّل صوت التنبيه</button><div id="note" class="card late" role="alert" hidden></div>
+<div id="noteBox" class="note-box" hidden></div>
+<div id="note" class="card late" role="alert" hidden></div>
 <div id="tabs" class="row tabs" hidden><button data-t="app" class="on">المتابعة</button><button data-t="repTab">التقارير</button><button data-t="staffTab">الموظفين</button></div>
 <div id="app"></div>
 <div id="staffTab" hidden>
@@ -58,7 +67,7 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 <form id="addBranch"><input id="bname" placeholder="اسم الفرع (مثال: فرع العليا)"><button>إضافة فرع</button></form>
 </div>
 <h3>إضافة موظف</h3><form id="add"><input id="name" placeholder="الاسم"><input id="eno" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="epin" placeholder="رقم سري (6 خانات أو أكثر)"><select id="erole" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><select id="ebranch" hidden></select><label id="eallWrap" class="chk-line" hidden><input type="checkbox" id="eall"> يشوف كل الفروع</label><button>أضف</button></form>
-<h3>تعديل أو مسح كاشير</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><select id="ebranch2" hidden></select><label id="eallWrap2" class="chk-line" hidden><input type="checkbox" id="eall2"> يشوف كل الفروع</label><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير</button></form>
+<h3>تعديل أو إيقاف موظف</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><select id="ebranch2" hidden></select><label id="eallWrap2" class="chk-line" hidden><input type="checkbox" id="eall2"> يشوف كل الفروع</label><label class="chk-line"><input type="checkbox" id="eactive" checked> نشط (إلغاء التحديد يوقف الموظف مع حفظ سجله)</label><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير نهائياً</button></form>
 </div>
 <div id="repTab" hidden>
 <h3>تأخيرات الشهر</h3><select id="emp"></select><select id="month"><option value="0">هذا الشهر</option><option value="1">الشهر الماضي</option><option value="2">قبل شهرين</option></select><button id="xls" type="button">⬇️ تصدير الشهر Excel</button><div id="rep"></div>
@@ -72,12 +81,13 @@ const T={maghrib:['بريك المغرب',15],isha:['بريك العشاء',15],
 const D={cashier:'الكاشيرات',sales:'البائعات'};
 const R={employee:'موظف',manager:'مدير',admin:'مشرف'};
 const $=i=>document.getElementById(i);
-let emps=null,branches=[],me=null,seen=null,audio=null,deptFilter='all',branchFilter='all',selectedAttEmpId=null,selectedAttDay=null,annualOpen=false,loading=false,busyAction=false,branchAlerted=false;
+let emps=null,branches=[],branchNotes={},me=null,seen=null,audio=null,deptFilter='all',branchFilter='all',selectedAttEmpId=null,selectedAttDay=null,annualOpen=false,loading=false,busyAction=false,branchAlerted=false;
 let lastSessions=[],lastOpen=[],lastAtt=[];
 const warned=new Set();
 const isOwner=()=>me&&me.role==='owner';
 const isAdmin=()=>me&&(me.role==='owner'||me.role==='admin');
 const isManager=()=>me&&me.role==='manager';
+const canWriteNotes=()=>me&&['owner','admin','manager'].includes(me.role);
 const canAllBranches=()=>me&&(me.role==='owner'||me.can_view_all_branches===true);
 const canViewBoard=()=>isAdmin()||isManager();
 const branchName=id=>(branches.find(b=>b.id===id)||{}).name||'';
@@ -94,7 +104,7 @@ function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text
 function carry(data,id){const l=data.filter(x=>x.employee_id===id&&x.returned_at&&x.workday===workday()).sort((a,b)=>new Date(b.returned_at)-new Date(a.returned_at))[0];
   return l?Math.max(0,l.allowed_seconds-Math.floor((new Date(l.returned_at)-new Date(l.started_at))/1000)):0}
 const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
-function workday(){return new Date(Date.now()-2*3600000).toISOString().slice(0,10)} // UTC+3 ناقص 5 ساعات
+function workday(){return new Date(Date.now()-2*3600000).toISOString().slice(0,10)}
 function btn(text,fn){const b=el('button',text);b.onclick=async()=>{if(busyAction)return;busyAction=true;b.disabled=true;try{const {error}=await fn();if(error)alert(error.message);await load()}finally{busyAction=false}};return b}
 
 async function loadBranches(){
@@ -116,6 +126,56 @@ async function loadBranches(){
       const o=el('option',b.name);o.value=b.id;s.append(o);
     }
     if(prev&&branches.some(b=>b.id===prev))s.value=prev;
+  }
+}
+
+async function loadBranchNotes(){
+  const {data,error}=await db.from('branch_notes').select('*');
+  if(error)return;
+  branchNotes={};
+  for(const row of (data||[]))branchNotes[row.branch_id]=row.note_text||'';
+}
+
+function renderNoteBox(){
+  const box=$('noteBox');
+  if(!me){box.hidden=true;return}
+  const targetBranchId=(canAllBranches()&&branchFilter!=='all')?branchFilter:(me.branch_id||(branches[0]&&branches[0].id));
+  const label=(canAllBranches()&&branchFilter==='all')?'ملاحظة كل الفروع':('ملاحظة '+(branchName(targetBranchId)||'الفرع'));
+  const currentText=branchNotes[targetBranchId]||'';
+  box.textContent='';
+  box.hidden=false;
+  box.append(el('b','📝 '+label));
+  if(canWriteNotes()){
+    const ta=document.createElement('textarea');
+    ta.placeholder='اكتب ملاحظة تظهر للكاشيرات في هذا الفرع...';
+    ta.value=currentText;
+    const actions=el('div','','note-actions');
+    const saveB=el('button','حفظ الملاحظة');
+    saveB.type='button';
+    saveB.onclick=async()=>{
+      if(!targetBranchId){alert('لا يوجد فرع محدد');return}
+      saveB.disabled=true;
+      const {error}=await db.from('branch_notes').upsert({branch_id:targetBranchId,note_text:ta.value.trim(),updated_by:me.id,updated_at:new Date().toISOString()});
+      saveB.disabled=false;
+      if(error){alert('ما انحفظت الملاحظة: '+error.message);return}
+      branchNotes[targetBranchId]=ta.value.trim();
+      alert('تم حفظ الملاحظة');
+    };
+    const clearB=el('button','مسح','clear-note');
+    clearB.type='button';
+    clearB.onclick=async()=>{
+      if(!targetBranchId)return;
+      clearB.disabled=true;
+      const {error}=await db.from('branch_notes').upsert({branch_id:targetBranchId,note_text:'',updated_by:me.id,updated_at:new Date().toISOString()});
+      clearB.disabled=false;
+      if(error){alert(error.message);return}
+      ta.value='';
+      branchNotes[targetBranchId]='';
+    };
+    actions.append(saveB,clearB);
+    box.append(ta,actions);
+  }else{
+    box.append(el('p',currentText||'لا توجد ملاحظات مسجلة حالياً'));
   }
 }
 
@@ -141,16 +201,16 @@ async function load(){
     const {data:{session}}=await db.auth.getSession();
     $('login').hidden=!!session;$('out').hidden=!session;
     $('myBtn').hidden=!session;
-    if(!session){$('app').textContent='';for(const i of ['tabs','repTab','staffTab','snd','note'])$(i).hidden=true;return}
+    if(!session){$('app').textContent='';for(const i of ['tabs','repTab','staffTab','note','noteBox'])$(i).hidden=true;return}
     const p=await db.from('profiles').select('*').eq('id',session.user.id).single();
     if(p.error){$('app').textContent='تعذر تحميل الحساب: '+p.error.message;return}
     me=p.data;
-    await loadBranches();
+    await Promise.all([loadBranches(),loadBranchNotes()]);
     const admin=isAdmin(),board=canViewBoard(),owner=isOwner();
     $('branchBox').hidden=!owner;
     $('erole').hidden=$('edept').hidden=$('erole2').hidden=$('edept2').hidden=!owner;
     $('ebranch').hidden=$('ebranch2').hidden=$('eallWrap').hidden=$('eallWrap2').hidden=!owner;
-    $('snd').hidden=false;
+    renderNoteBox();
     const day=workday();
     if(!selectedAttDay)selectedAttDay=day;
     const [q,attRes]=await Promise.all([
@@ -260,7 +320,10 @@ function renderAttendancePanel(box,pool,day){
   dayIn.type='date';
   dayIn.value=targetDay;
   dayIn.onchange=()=>{selectedAttDay=dayIn.value||day;annualOpen=false;load()};
-  top.append(sel,dayIn);
+  const todayBtn=el('button','اليوم','today-btn');
+  todayBtn.type='button';
+  todayBtn.onclick=()=>{selectedAttDay=day;annualOpen=false;load()};
+  top.append(sel,dayIn,todayBtn);
   panel.append(top);
 
   const empId=sel.value;
@@ -320,7 +383,7 @@ function renderAttendancePanel(box,pool,day){
 }
 
 function visibleStaff(){
-  let list=(emps||[]).filter(e=>e.id!==me.id&&e.role==='employee');
+  let list=(emps||[]).filter(e=>e.id!==me.id&&e.role==='employee'&&e.is_active!==false);
   if(!canAllBranches()){
     list=list.filter(e=>e.branch_id===me.branch_id);
   }else if(branchFilter!=='all'){
@@ -332,10 +395,10 @@ function visibleStaff(){
   return list.filter(e=>e.department===me.department);
 }
 async function renderTeamBreaks(box,data,day){
-  let q=db.from('profiles').select('id,full_name,employee_no,department,role,branch_id').eq('department',me.department).eq('role','employee').order('full_name');
+  let q=db.from('profiles').select('id,full_name,employee_no,department,role,branch_id,is_active').eq('department',me.department).eq('role','employee').order('full_name');
   if(me.branch_id)q=q.eq('branch_id',me.branch_id);
   const {data:mates}=await q;
-  const peers=(mates||[]).filter(e=>e.id!==me.id);
+  const peers=(mates||[]).filter(e=>e.id!==me.id&&e.is_active!==false);
   box.append(el('h3','وضع '+(D[me.department]||'القسم')+' الآن'));
   for(const e of peers){
     const x=data.find(o=>o.employee_id===e.id&&!o.returned_at);
@@ -412,7 +475,8 @@ async function employees(){
   $('emp').textContent='';
   for(const e of repList){
     const bn=canAllBranches()&&e.branch_id?' ('+branchName(e.branch_id)+')':'';
-    const o=el('option',e.full_name+' – '+e.employee_no+bn);
+    const st=e.is_active===false?' [موقوف]':'';
+    const o=el('option',e.full_name+' – '+e.employee_no+bn+st);
     o.value=e.id;$('emp').append(o);
   }
 
@@ -421,7 +485,8 @@ async function employees(){
     const tag=e.role!=='employee'?' ('+(R[e.role]||e.role)+')':'';
     const bn=canAllBranches()&&e.branch_id?' • '+branchName(e.branch_id):'';
     const allTag=e.can_view_all_branches?' ★':'';
-    const o=el('option',e.full_name+' – '+e.employee_no+tag+bn+allTag);
+    const st=e.is_active===false?' [موقوف]':'';
+    const o=el('option',e.full_name+' – '+e.employee_no+tag+bn+allTag+st);
     o.value=e.id;$('who').append(o);
   }
 
@@ -452,6 +517,7 @@ function fill(){
   $('ename').value=e?e.full_name:'';
   $('eno2').value=e?e.employee_no:'';
   $('newpin').value='';
+  $('eactive').checked=e?e.is_active!==false:true;
   if(e){
     $('erole2').value=e.role||'employee';
     $('edept2').value=e.department||'cashier';
@@ -466,10 +532,11 @@ $('addBranch').onsubmit=async ev=>{ev.preventDefault();if(!isOwner())return;
   if(error){alert('ما انضاف الفرع: '+error.message);return}
   $('bname').value='';alert('تمت إضافة الفرع');await loadBranches();load()};
 $('edit').onsubmit=async ev=>{ev.preventDefault();if(!isAdmin())return;
-  const id=$('who').value,name=$('ename').value.trim(),no=$('eno2').value.trim(),pin=$('newpin').value,role=$('erole2').value,dept=$('edept2').value,br=$('ebranch2').value||null,allB=$('eall2').checked;
+  const id=$('who').value,name=$('ename').value.trim(),no=$('eno2').value.trim(),pin=$('newpin').value,role=$('erole2').value,dept=$('edept2').value,br=$('ebranch2').value||null,allB=$('eall2').checked,active=$('eactive').checked;
   if(!id||!name||!/^[0-9]+$/.test(no)){alert('اكتب الاسم، والرقم الوظيفي أرقام إنجليزية');return}
   if(pin&&pin.length<6){alert('الرقم السري 6 خانات أو أكثر');return}
   let r=await db.rpc('admin_update_employee',isOwner()?{p_id:id,p_name:name,p_no:no,p_role:role,p_department:dept,p_branch_id:br,p_can_view_all_branches:allB}:{p_id:id,p_name:name,p_no:no});
+  if(!r.error)r=await db.from('profiles').update({is_active:active}).eq('id',id);
   if(!r.error&&pin)r=await db.rpc('admin_set_pin',{p_id:id,p_pin:pin});
   if(r.error){alert('ما انحفظ: '+r.error.message);return}
   alert('تم الحفظ');await employees();load()};
@@ -479,7 +546,6 @@ $('del').onclick=async()=>{if(!isAdmin())return;
   const {error}=await db.rpc('admin_delete_employee',{p_id:e.id});
   if(error){alert('ما انمسح: '+error.message);return}
   alert('تم المسح');await employees();load()};
-$('snd').onclick=()=>{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();beep(1);$('snd').textContent='🔔 الصوت شغّال'};
 setInterval(tick,1000);
 $('emp').onchange=$('month').onchange=report;
 $('login').onsubmit=async e=>{e.preventDefault();const {error}=await db.auth.signInWithPassword({email:$('no').value.trim()+'@cashier.local',password:$('pin').value});if(error)alert('تأكد من الرقم الوظيفي والرقم السري');load()};
@@ -501,7 +567,7 @@ $('add').onsubmit=async e=>{e.preventDefault();if(!isAdmin())return;
   }
   e.target.reset();alert('تمت الإضافة');await employees();load()};
 $('xls').onclick=async()=>{
-  const list=visibleStaff();
+  const list=(emps||[]).filter(e=>e.role==='employee'&&(!canAllBranches()?e.branch_id===me.branch_id:(branchFilter==='all'||e.branch_id===branchFilter)));
   if(!list.length){alert('لا يوجد موظفون للتصدير');return}
   const ids=list.map(e=>e.id);
   const n=new Date(),m=+$('month').value,f=d=>d.toISOString().slice(0,10);
@@ -529,18 +595,20 @@ $('xls').onclick=async()=>{
     const lates=(brRes.data||[]).filter(x=>x.employee_id===e.id);
     const atts=cleanAtt.filter(x=>x.employee_id===e.id);
     return {
-      'الاسم':e.full_name,
-      'الرقم الوظيفي':e.employee_no,
-      'الفرع':branchName(e.branch_id),
-      'القسم':D[e.department]||'',
-      'عدد التأخيرات':lates.length,
-      'دقائق التأخير':lates.reduce((a,x)=>a+min(x),0),
-      'أيام OFF':atts.filter(x=>x.status==='off').length,
-      'إجازات مرضية':atts.filter(x=>x.status==='sick').length,
-      'غياب':atts.filter(x=>x.status==='absent').length,
-      'إجازات سنوية':atts.filter(x=>x.status==='annual').length
+      'الاسم':e.full_name,'الرقم الوظيفي':e.employee_no,'الفرع':branchName(e.branch_id),'القسم':D[e.department]||'','الحالة':e.is_active===false?'موقوف':'نشط',
+      'عدد التأخيرات':lates.length,'دقائق التأخير':lates.reduce((a,x)=>a+min(x),0),
+      'أيام OFF':atts.filter(x=>x.status==='off').length,'إجازات مرضية':atts.filter(x=>x.status==='sick').length,
+      'غياب':atts.filter(x=>x.status==='absent').length,'إجازات سنوية':atts.filter(x=>x.status==='annual').length
     };
   });
+  const branchGroups=new Map();
+  for(const row of sum){
+    const k=row['الفرع']||'غير محدد';
+    const cur=branchGroups.get(k)||{ 'الفرع':k,'عدد الموظفين':0,'عدد التأخيرات':0,'دقائق التأخير':0,'أيام OFF':0,'إجازات مرضية':0,'غياب':0,'إجازات سنوية':0 };
+    cur['عدد الموظفين']++;
+    for(const col of ['عدد التأخيرات','دقائق التأخير','أيام OFF','إجازات مرضية','غياب','إجازات سنوية'])cur[col]+=row[col];
+    branchGroups.set(k,cur);
+  }
   const latesSheet=(brRes.data||[]).map(x=>{
     const e=list.find(p=>p.id===x.employee_id)||{};
     return {'التاريخ':x.workday,'الاسم':e.full_name||'','الرقم الوظيفي':e.employee_no||'','الفرع':branchName(e.branch_id),'البريك':T[x.break_type]?.[0]||x.break_type,'دقائق التأخير':min(x)};
@@ -550,6 +618,7 @@ $('xls').onclick=async()=>{
     return {'تاريخ التسجيل':x.workday,'الاسم':e.full_name||'','الرقم الوظيفي':e.employee_no||'','الفرع':branchName(e.branch_id),'الحالة':statusLabel(x.status),'من':x.start_date||x.workday,'إلى':x.end_date||x.workday};
   });
   const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([...branchGroups.values()]),'ملخص_الفروع');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sum),'الملخص');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(latesSheet),'التأخيرات');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(attSheet),'الإجازات_والغياب');
@@ -560,6 +629,7 @@ $('xls').onclick=async()=>{
 db.channel('live')
   .on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},()=>{if(!loading&&!busyAction&&!openId)load()})
   .on('postgres_changes',{event:'*',schema:'public',table:'attendance'},()=>{if(!loading&&!busyAction&&!openId)load()})
+  .on('postgres_changes',{event:'*',schema:'public',table:'branch_notes'},()=>{if(!loading&&!busyAction&&!openId)loadBranchNotes().then(renderNoteBox)})
   .subscribe();
 setInterval(()=>{if(me&&!openId&&!annualOpen&&!loading&&!busyAction)load()},20000);
 load();

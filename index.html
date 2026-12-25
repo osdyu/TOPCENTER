@@ -93,6 +93,7 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 <script>
 const db=supabase.createClient('https://tfnnopgqkbvbtqecloui.supabase.co','sb_publishable_nDHWkReS53fOgX724qy2Jw_QiIXShPf');
 const T={maghrib:['بريك المغرب',15],isha:['بريك العشاء',15],heat:['البريك الحر',20]};
+const breakName=t=>T[t]?.[0]||(t==='carry'?'باقي البريك':t);
 const D={cashier:'الكاشيرات',sales:'البائعات'};
 const R={employee:'موظف',manager:'مدير',admin:'مشرف'};
 const CYCLE_START_DAY=19;
@@ -325,16 +326,22 @@ async function load(){
         for(const x of open){
           const c=el('div','','card busy big');
           c.dataset.name='';
-          c.dataset.type=T[x.break_type][0];c.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;c.dataset.id=x.id;
+          c.dataset.type=breakName(x.break_type);c.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;c.dataset.id=x.id;
           box.append(c);
         }
         tick();
         if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
-        else if(!myLeave)for(const [k,[n,d]] of Object.entries(T)){
+        else if(!myLeave){
           const extra=carry(lastSessions,me.id);
-          if(k==='maghrib'&&extra)box.append(el('div','باقي لك من البريك السابق '+mmss(extra)+' وبينضاف على الجاي','card ok'));
-          const used=lastSessions.some(x=>x.employee_id===me.id&&x.workday===day&&x.break_type===k);
-          const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
+          for(const [k,[n,d]] of Object.entries(T)){
+            if(k==='maghrib'&&extra)box.append(el('div','باقي لك من البريك السابق '+mmss(extra)+' وبينضاف على الجاي','card ok'));
+            const used=lastSessions.some(x=>x.employee_id===me.id&&x.workday===day&&x.break_type===k);
+            const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
+          }
+          const allUsed=Object.keys(T).every(k=>lastSessions.some(x=>x.employee_id===me.id&&x.workday===day&&x.break_type===k));
+          if(allUsed&&extra>0){
+            box.append(btn('استخدام باقي البريك ('+mmss(extra)+')',()=>db.rpc('admin_start_carry',{p_id:me.id})));
+          }
         }
       }
       await renderTeamBreaks(box,lastSessions,day);
@@ -396,7 +403,10 @@ function renderAttendancePanel(box,pool,day){
 
   if(currentLeave){
     const clearBtn=btn('✅ رجّعه مداوم',async()=>{
-      const delDay=currentLeave.status==='annual'&&currentLeave.row.workday?currentLeave.row.workday:targetDay;
+      if(currentLeave.status==='annual'&&currentLeave.row?.id){
+        return db.from('attendance').delete().eq('id',currentLeave.row.id);
+      }
+      const delDay=currentLeave.row?.workday||targetDay;
       return db.from('attendance').delete().eq('employee_id',empId).eq('workday',delDay);
     });
     clearBtn.classList.add('ok-btn');
@@ -453,7 +463,7 @@ async function renderTeamBreaks(box,data,day){
     const pillText=x?'':leave?leave.label:(sales?'مداوم':'على الكاشير');
     const pill=el('span',pillText,'pill');
     if(leave){pill.style.background='#e8ecef';pill.style.color='#47657b'}
-    if(x){pill.dataset.name='';pill.dataset.type=T[x.break_type][0];pill.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;pill.dataset.id=x.id}
+    if(x){pill.dataset.name='';pill.dataset.type=breakName(x.break_type);pill.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;pill.dataset.id=x.id}
     head.append(el('span',e.full_name.trim().charAt(0),'av'),who,pill);
     card.append(head);box.append(card);
   }
@@ -468,10 +478,14 @@ function buildActs(e,x,leave,day,left){
   }else if(leave){
     acts.append(el('small','مسجل '+leave.label+' — غيّر حالته من الشريط بالأعلى'));
   }else{
+    let allUsed=true;
     for(const [k,[n,d]] of Object.entries(T)){
       const u=lastSessions.find(o=>o.employee_id===e.id&&o.workday===day&&o.break_type===k);
       if(u)act(n+' ✓ (فتحه من جديد)','ghost','فتح '+n+' مرة ثانية؟ بينمسح سجله','admin_cancel_break',{p_id:u.id});
-      else act('طلع: '+n+' '+mmss(d*60+left),'main','تسجيل طلوع '+e.full_name+' الآن؟','admin_start_break',{p_id:e.id,p_type:k});
+      else{allUsed=false;act('طلع: '+n+' '+mmss(d*60+left),'main','تسجيل طلوع '+e.full_name+' الآن؟','admin_start_break',{p_id:e.id,p_type:k})}
+    }
+    if(allUsed&&left>0){
+      act('طلع: باقي البريك '+mmss(left),'main','تسجيل طلوع '+e.full_name+' بالباقي ('+mmss(left)+') الآن؟','admin_start_carry',{p_id:e.id});
     }
   }
   return acts;
@@ -491,7 +505,7 @@ function renderStaff(box,data,open,canControl,day){
     const leave=!x?resolveLeave(lastAtt,e.id,day):null;
     const card=el('div','','emp'+(x?' busy':''));
     card.dataset.empId=e.id;
-    const head=el(canControl&&!sales?'button':'div','','head'),who=el('span','','who');
+    const head=el(canControl?'button':'div','','head'),who=el('span','','who');
     const bTag=canAllBranches()&&branchFilter==='all'&&e.branch_id?' • '+branchName(e.branch_id):'';
     const deptTag=(isOwner()||isManager()||canAllBranches())?' • '+(D[e.department]||e.department):'';
     const leaveTag=leave&&leave.status==='annual'?` • سنوية ${leave.row.start_date} → ${leave.row.end_date}`:'';
@@ -499,15 +513,22 @@ function renderStaff(box,data,open,canControl,day){
     const pillText=x?'':leave?leave.label:(sales?'مداوم':'على الكاشير');
     const pill=el('span',pillText,'pill');
     if(leave){pill.style.background='#e8ecef';pill.style.color='#47657b'}
-    if(x){pill.dataset.name='';pill.dataset.type=T[x.break_type][0];pill.dataset.end=end(x);pill.dataset.id=x.id}
+    if(x){pill.dataset.name='';pill.dataset.type=breakName(x.break_type);pill.dataset.end=end(x);pill.dataset.id=x.id}
     head.append(el('span',e.full_name.trim().charAt(0),'av'),who,pill);
-    if(canControl&&!sales)head.onclick=()=>{
-      const prev=card.querySelector('.acts');
-      if(openId===e.id){openId=null;if(prev)prev.remove();return}
-      document.querySelectorAll('.emp .acts').forEach(a=>a.remove());
-      openId=e.id;
-      card.append(buildActs(e,x,leave,day,left));
-    };
+    if(canControl){
+      head.style.cursor='pointer';
+      head.onclick=()=>{
+        selectedAttEmpId=e.id;
+        annualOpen=false;
+        if(sales){load();return}
+        const prev=card.querySelector('.acts');
+        if(openId===e.id){openId=null;if(prev)prev.remove();load();return}
+        document.querySelectorAll('.emp .acts').forEach(a=>a.remove());
+        openId=e.id;
+        card.append(buildActs(e,x,leave,day,left));
+        load();
+      };
+    }
     card.append(head);
     if(canControl&&!sales&&openId===e.id)card.append(buildActs(e,x,leave,day,left));
     box.append(card);
@@ -701,7 +722,7 @@ $('xls').onclick=async()=>{
   }
   const latesSheet=(brRes.data||[]).map(x=>{
     const e=list.find(p=>p.id===x.employee_id)||{};
-    return {'التاريخ':x.workday,'الاسم':e.full_name||'','الرقم الوظيفي':e.employee_no||'','الفرع':branchName(e.branch_id),'البريك':T[x.break_type]?.[0]||x.break_type,'دقائق التأخير':min(x)};
+    return {'التاريخ':x.workday,'الاسم':e.full_name||'','الرقم الوظيفي':e.employee_no||'','الفرع':branchName(e.branch_id),'البريك':breakName(x.break_type),'دقائق التأخير':min(x)};
   });
   const attSheet=cleanAtt.map(x=>{
     const e=list.find(p=>p.id===x.employee_id)||{};

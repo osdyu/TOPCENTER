@@ -77,7 +77,7 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 <h3>تعديل أو إيقاف موظف</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><select id="ebranch2" hidden></select><label id="eallWrap2" class="chk-line" hidden><input type="checkbox" id="eall2"> يشوف كل الفروع</label><label class="chk-line"><input type="checkbox" id="eactive" checked> نشط (إلغاء التحديد يوقف الموظف مع حفظ سجله)</label><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير نهائياً</button></form>
 </div>
 <div id="repTab" hidden>
-<h3>تقرير الموظف (تأخيرات وإجازات وغياب)</h3>
+<h3>تقرير الموظف (ملخص وإجازات وغياب)</h3>
 <select id="emp"></select>
 <select id="month"><option value="0">الدورة الحالية (19 إلى 18)</option><option value="1">الدورة السابقة</option><option value="2">قبل دورتين</option></select>
 <div class="range-grid">
@@ -582,21 +582,12 @@ async function report(){
   }
   box.append(grid);
 
-  const events=[];
-  for(const x of lates){
-    events.push({date:x.workday,type:'late',text:`${x.workday} — تأخير (${T[x.break_type]?.[0]||x.break_type}): ${Math.ceil(x.late_seconds/60)} دقيقة`});
-  }
   const statusMap={absent:'❌ غايب',sick:'🩺 إجازة مرضية',off:'🏖️ OFF',annual:'📅 إجازة سنوية'};
+  if(!atts.length){box.append(el('div','لا توجد إجازات أو غياب في هذه الفترة','card ok'));return}
   for(const x of atts){
     const lbl=statusMap[x.status]||x.status;
     const rangeTxt=x.status==='annual'?` (${x.start_date} ← ${x.end_date})`:'';
-    events.push({date:x.workday,type:'att',text:`${x.workday} — ${lbl}${rangeTxt}`});
-  }
-  events.sort((a,b)=>a.date.localeCompare(b.date));
-
-  if(!events.length){box.append(el('div','لا توجد تأخيرات أو غياب أو إجازات في هذه الفترة','card ok'));return}
-  for(const ev of events){
-    box.append(el('div',ev.text,ev.type==='late'?'card late':'card'));
+    box.append(el('div',`${x.workday} — ${lbl}${rangeTxt}`,'card'));
   }
 }
 for(const b of $('tabs').children)b.onclick=()=>{

@@ -54,6 +54,13 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 .note-actions{display:flex;gap:8px}
 .note-actions button{margin:0;padding:9px 12px;font-size:.88rem}
 .note-actions .clear-note{background:#f1f5f8;color:#47657b;border-color:#cddde8;max-width:7rem}
+.range-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0}
+.range-grid label{display:block;font-size:.8rem;color:#6b8598;margin-bottom:2px}
+.range-grid input{margin:0}
+.rep-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.rep-sum .card{margin:0;padding:8px;text-align:center;border-right-width:5px}
+.rep-sum b{display:block;font-size:1.25rem;color:#3774a0}
+.rep-sum span{font-size:.78rem;color:#6b8598}
 </style></head><body>
 <header><img src="logo.WEBP" alt="شعار توب سنتر" onerror="this.remove()"><h2>بريكات الكاشيرات</h2><p>توب سنتر</p></header>
 <form id="login"><input id="no" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="pin" type="password" placeholder="الرقم السري"><button>دخول</button></form>
@@ -70,7 +77,15 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 <h3>تعديل أو إيقاف موظف</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><select id="ebranch2" hidden></select><label id="eallWrap2" class="chk-line" hidden><input type="checkbox" id="eall2"> يشوف كل الفروع</label><label class="chk-line"><input type="checkbox" id="eactive" checked> نشط (إلغاء التحديد يوقف الموظف مع حفظ سجله)</label><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير نهائياً</button></form>
 </div>
 <div id="repTab" hidden>
-<h3>تأخيرات الشهر</h3><select id="emp"></select><select id="month"><option value="0">هذا الشهر</option><option value="1">الشهر الماضي</option><option value="2">قبل شهرين</option></select><button id="xls" type="button">⬇️ تصدير الشهر Excel</button><div id="rep"></div>
+<h3>تقرير الموظف (تأخيرات وإجازات وغياب)</h3>
+<select id="emp"></select>
+<select id="month"><option value="0">الدورة الحالية (19 إلى 18)</option><option value="1">الدورة السابقة</option><option value="2">قبل دورتين</option></select>
+<div class="range-grid">
+  <div><label>من تاريخ</label><input id="fromDate" type="date"></div>
+  <div><label>إلى تاريخ</label><input id="toDate" type="date"></div>
+</div>
+<button id="xls" type="button">⬇️ تصدير الفترة Excel</button>
+<div id="rep"></div>
 </div>
 <button id="myBtn" hidden>تغيير رقمي السري</button><form id="my" hidden><input id="p1" type="password" placeholder="الرقم السري الجديد"><input id="p2" type="password" placeholder="أعد كتابته"><button>حفظ</button></form>
 <button id="out" hidden>خروج</button>
@@ -80,6 +95,7 @@ const db=supabase.createClient('https://tfnnopgqkbvbtqecloui.supabase.co','sb_pu
 const T={maghrib:['بريك المغرب',15],isha:['بريك العشاء',15],heat:['البريك الحر',20]};
 const D={cashier:'الكاشيرات',sales:'البائعات'};
 const R={employee:'موظف',manager:'مدير',admin:'مشرف'};
+const CYCLE_START_DAY=19;
 const $=i=>document.getElementById(i);
 let emps=null,branches=[],branchNotes={},me=null,seen=null,audio=null,deptFilter='all',branchFilter='all',selectedAttEmpId=null,selectedAttDay=null,annualOpen=false,loading=false,busyAction=false,branchAlerted=false;
 let lastSessions=[],lastOpen=[],lastAtt=[];
@@ -106,6 +122,29 @@ function carry(data,id){const l=data.filter(x=>x.employee_id===id&&x.returned_at
   return l?Math.max(0,l.allowed_seconds-Math.floor((new Date(l.returned_at)-new Date(l.started_at))/1000)):0}
 const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function workday(){return new Date(Date.now()-2*3600000).toISOString().slice(0,10)}
+function fmtDate(d){return d.toISOString().slice(0,10)}
+function cycleRange(offset){
+  const [y,mo,da]=workday().split('-').map(Number);
+  const anchorYear=da>=CYCLE_START_DAY?y:(mo===1?y-1:y);
+  const anchorMonth=da>=CYCLE_START_DAY?mo-1:(mo===1?11:mo-2);
+  const start=new Date(Date.UTC(anchorYear,anchorMonth-offset,CYCLE_START_DAY));
+  const nextStart=new Date(Date.UTC(anchorYear,anchorMonth-offset+1,CYCLE_START_DAY));
+  const end=new Date(nextStart.getTime()-86400000);
+  return{from:fmtDate(start),to:fmtDate(end),exclusiveTo:fmtDate(nextStart)};
+}
+function syncCycleInputs(){
+  const r=cycleRange(+$('month').value||0);
+  $('fromDate').value=r.from;
+  $('toDate').value=r.to;
+}
+function getReportRange(){
+  const fallback=cycleRange(+$('month').value||0);
+  const from=$('fromDate').value||fallback.from;
+  const to=$('toDate').value||fallback.to;
+  if(to<from)return null;
+  const nextDay=fmtDate(new Date(Date.parse(to+'T00:00:00Z')+86400000));
+  return{from,to,exclusiveTo:nextDay};
+}
 function btn(text,fn){const b=el('button',text);b.onclick=async()=>{if(busyAction)return;busyAction=true;b.disabled=true;try{const {error}=await fn();if(error)alert(error.message);await load()}finally{busyAction=false}};return b}
 
 async function loadBranches(){
@@ -315,8 +354,7 @@ function renderAttendancePanel(box,pool,day){
   const sel=document.createElement('select');
   for(const e of pool){
     const lv=resolveLeave(lastAtt,e.id,targetDay);
-    const baseLabel=isSales(e)?'مداوم':'مداوم';
-    const o=el('option',e.full_name+' • '+(lv?lv.label:baseLabel));
+    const o=el('option',e.full_name+' • '+(lv?lv.label:'مداوم'));
     o.value=e.id;
     if(e.id===selectedAttEmpId)o.selected=true;
     sel.append(o);
@@ -503,21 +541,68 @@ async function employees(){
     o.value=e.id;$('who').append(o);
   }
 
-  fill();report();
+  fill();
+  if(!$('fromDate').value||!$('toDate').value)syncCycleInputs();
+  report();
 }
 async function report(){
   const box=$('rep');box.textContent='';if(!$('emp').value)return;
-  const n=new Date(),m=+$('month').value,f=d=>d.toISOString().slice(0,10);
-  const from=f(new Date(Date.UTC(n.getFullYear(),n.getMonth()-m,1))),to=f(new Date(Date.UTC(n.getFullYear(),n.getMonth()-m+1,1)));
-  const {data,error}=await db.from('break_sessions').select('*').eq('employee_id',$('emp').value).gt('late_seconds',0).gte('workday',from).lt('workday',to).order('workday');
-  if(error){box.textContent=error.message;return}
-  box.append(el('p','عدد التأخيرات: '+data.length+'، المجموع: '+data.reduce((a,x)=>a+Math.ceil(x.late_seconds/60),0)+' دقيقة'));
-  for(const x of data)box.append(el('div',x.workday+'، '+T[x.break_type][0]+': '+Math.ceil(x.late_seconds/60)+' دقيقة','card'));
+  const rng=getReportRange();
+  if(!rng){box.textContent='تأكد أن تاريخ النهاية بعد تاريخ البداية';return}
+  const empId=$('emp').value;
+  const [brRes,attRes]=await Promise.all([
+    db.from('break_sessions').select('*').eq('employee_id',empId).gt('late_seconds',0).gte('workday',rng.from).lt('workday',rng.exclusiveTo).order('workday'),
+    db.from('attendance').select('*').eq('employee_id',empId).or(`and(workday.gte.${rng.from},workday.lt.${rng.exclusiveTo}),and(status.eq.annual,start_date.lt.${rng.exclusiveTo},end_date.gte.${rng.from})`).order('workday')
+  ]);
+  if(brRes.error||attRes.error){box.textContent=(brRes.error||attRes.error).message;return}
+
+  const lates=brRes.data||[];
+  const attMap=new Map();
+  for(const row of (attRes.data||[])){
+    const key=row.status==='annual'
+      ?`annual|${row.start_date||row.workday}|${row.end_date||row.workday}`
+      :`day|${row.workday}`;
+    attMap.set(key,row);
+  }
+  const atts=[...attMap.values()];
+  const totalMin=lates.reduce((a,x)=>a+Math.ceil(x.late_seconds/60),0);
+  const absentCount=atts.filter(x=>x.status==='absent').length;
+  const sickCount=atts.filter(x=>x.status==='sick').length;
+  const offCount=atts.filter(x=>x.status==='off').length;
+  const annualCount=atts.filter(x=>x.status==='annual').length;
+
+  const grid=el('div','','rep-sum');
+  for(const [lbl,val] of [
+    ['تأخيرات',lates.length],['دقائق تأخير',totalMin],['غياب',absentCount],
+    ['مرضية',sickCount],['OFF',offCount],['سنوية',annualCount]
+  ]){
+    const c=el('div','','card');
+    c.append(el('b',val),el('span',lbl));
+    grid.append(c);
+  }
+  box.append(grid);
+
+  const events=[];
+  for(const x of lates){
+    events.push({date:x.workday,type:'late',text:`${x.workday} — تأخير (${T[x.break_type]?.[0]||x.break_type}): ${Math.ceil(x.late_seconds/60)} دقيقة`});
+  }
+  const statusMap={absent:'❌ غايب',sick:'🩺 إجازة مرضية',off:'🏖️ OFF',annual:'📅 إجازة سنوية'};
+  for(const x of atts){
+    const lbl=statusMap[x.status]||x.status;
+    const rangeTxt=x.status==='annual'?` (${x.start_date} ← ${x.end_date})`:'';
+    events.push({date:x.workday,type:'att',text:`${x.workday} — ${lbl}${rangeTxt}`});
+  }
+  events.sort((a,b)=>a.date.localeCompare(b.date));
+
+  if(!events.length){box.append(el('div','لا توجد تأخيرات أو غياب أو إجازات في هذه الفترة','card ok'));return}
+  for(const ev of events){
+    box.append(el('div',ev.text,ev.type==='late'?'card late':'card'));
+  }
 }
 for(const b of $('tabs').children)b.onclick=()=>{
   if(b.dataset.t==='staffTab'&&!isAdmin())return;
   for(const x of $('tabs').children){x.classList.toggle('on',x===b);$(x.dataset.t).hidden=x!==b}
-  if(b.dataset.t==='repTab')report();
+  if(b.dataset.t==='repTab'){if(!$('fromDate').value||!$('toDate').value)syncCycleInputs();report()}
 };
 $('myBtn').onclick=()=>$('my').hidden=!$('my').hidden;
 $('my').onsubmit=async e=>{e.preventDefault();const p=$('p1').value;
@@ -560,7 +645,8 @@ $('del').onclick=async()=>{if(!isAdmin())return;
   if(error){alert('ما انمسح: '+error.message);return}
   alert('تم المسح');await employees();load()};
 setInterval(tick,1000);
-$('emp').onchange=$('month').onchange=report;
+$('month').onchange=()=>{syncCycleInputs();report()};
+$('emp').onchange=$('fromDate').onchange=$('toDate').onchange=report;
 $('login').onsubmit=async e=>{e.preventDefault();const {error}=await db.auth.signInWithPassword({email:$('no').value.trim()+'@cashier.local',password:$('pin').value});if(error)alert('تأكد من الرقم الوظيفي والرقم السري');load()};
 $('out').onclick=async()=>{$('out').disabled=true;
   try{await Promise.race([db.auth.signOut({scope:'local'}),new Promise(r=>setTimeout(r,3000))])}catch(e){}
@@ -580,14 +666,14 @@ $('add').onsubmit=async e=>{e.preventDefault();if(!isAdmin())return;
   }
   e.target.reset();alert('تمت الإضافة');await employees();load()};
 $('xls').onclick=async()=>{
+  const rng=getReportRange();
+  if(!rng){alert('تأكد أن تاريخ النهاية بعد تاريخ البداية');return}
   const list=(emps||[]).filter(e=>e.role==='employee'&&(!canAllBranches()?e.branch_id===me.branch_id:(branchFilter==='all'||e.branch_id===branchFilter)));
   if(!list.length){alert('لا يوجد موظفون للتصدير');return}
   const ids=list.map(e=>e.id);
-  const n=new Date(),m=+$('month').value,f=d=>d.toISOString().slice(0,10);
-  const from=f(new Date(Date.UTC(n.getFullYear(),n.getMonth()-m,1))),to=f(new Date(Date.UTC(n.getFullYear(),n.getMonth()-m+1,1)));
   const [brRes,attRes]=await Promise.all([
-    db.from('break_sessions').select('*').in('employee_id',ids).gt('late_seconds',0).gte('workday',from).lt('workday',to).order('workday'),
-    db.from('attendance').select('*').in('employee_id',ids).or(`and(workday.gte.${from},workday.lt.${to}),and(status.eq.annual,start_date.lt.${to},end_date.gte.${from})`).order('workday')
+    db.from('break_sessions').select('*').in('employee_id',ids).gt('late_seconds',0).gte('workday',rng.from).lt('workday',rng.exclusiveTo).order('workday'),
+    db.from('attendance').select('*').in('employee_id',ids).or(`and(workday.gte.${rng.from},workday.lt.${rng.exclusiveTo}),and(status.eq.annual,start_date.lt.${rng.exclusiveTo},end_date.gte.${rng.from})`).order('workday')
   ]);
   if(brRes.error||attRes.error){alert((brRes.error||attRes.error).message);return}
   if(!window.XLSX){
@@ -637,7 +723,7 @@ $('xls').onclick=async()=>{
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(attSheet),'الإجازات_والغياب');
   wb.Workbook={Views:[{RTL:true}]};
   const branchTag=(canAllBranches()&&branchFilter!=='all')?'-'+branchName(branchFilter):'';
-  XLSX.writeFile(wb,'تقرير'+branchTag+'-'+from.slice(0,7)+'.xlsx');
+  XLSX.writeFile(wb,`تقرير${branchTag}-${rng.from}_الى_${rng.to}.xlsx`);
 };
 db.channel('live')
   .on('postgres_changes',{event:'*',schema:'public',table:'break_sessions'},()=>{if(!loading&&!busyAction&&!openId)load()})

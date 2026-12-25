@@ -119,8 +119,12 @@ function tick(){
   }
 }
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
-function carry(data,id){const l=data.filter(x=>x.employee_id===id&&x.returned_at&&x.workday===workday()).sort((a,b)=>new Date(b.returned_at)-new Date(a.returned_at))[0];
-  return l?Math.max(0,l.allowed_seconds-Math.floor((new Date(l.returned_at)-new Date(l.started_at))/1000)):0}
+function carry(data,id){
+  const l=data
+    .filter(x=>x.employee_id===id&&x.returned_at&&x.workday===workday()&&x.returned_at!==x.started_at)
+    .sort((a,b)=>new Date(b.returned_at)-new Date(a.returned_at))[0];
+  return l?Math.max(0,l.allowed_seconds-Math.floor((new Date(l.returned_at)-new Date(l.started_at))/1000)):0;
+}
 const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function workday(){return new Date(Date.now()-2*3600000).toISOString().slice(0,10)}
 function fmtDate(d){return d.toISOString().slice(0,10)}
@@ -481,8 +485,13 @@ function buildActs(e,x,leave,day,left){
     let allUsed=true;
     for(const [k,[n,d]] of Object.entries(T)){
       const u=lastSessions.find(o=>o.employee_id===e.id&&o.workday===day&&o.break_type===k);
-      if(u)act(n+' ✓ (فتحه من جديد)','ghost','فتح '+n+' مرة ثانية؟ بينمسح سجله','admin_cancel_break',{p_id:u.id});
-      else{allUsed=false;act('طلع: '+n+' '+mmss(d*60+left),'main','تسجيل طلوع '+e.full_name+' الآن؟','admin_start_break',{p_id:e.id,p_type:k})}
+      if(u){
+        act(n+' ✓ (فتحه من جديد)','ghost','فتح '+n+' مرة ثانية؟ بينمسح سجله','admin_cancel_break',{p_id:u.id});
+      }else{
+        allUsed=false;
+        act('طلع: '+n+' '+mmss(d*60+left),'main','تسجيل طلوع '+e.full_name+' الآن؟','admin_start_break',{p_id:e.id,p_type:k});
+        act('سجّله مأخوذ ✓ ('+n+')','ghost','تسجيل '+n+' كأنه أُخذ بدون عداد أو تأخير؟','admin_mark_break_taken',{p_id:e.id,p_type:k});
+      }
     }
     if(allUsed&&left>0){
       act('طلع: باقي البريك '+mmss(left),'main','تسجيل طلوع '+e.full_name+' بالباقي ('+mmss(left)+') الآن؟','admin_start_carry',{p_id:e.id});

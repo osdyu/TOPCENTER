@@ -91,6 +91,7 @@ const canWriteNotes=()=>me&&['owner','admin','manager'].includes(me.role);
 const canAllBranches=()=>me&&(me.role==='owner'||me.can_view_all_branches===true);
 const canViewBoard=()=>isAdmin()||isManager();
 const branchName=id=>(branches.find(b=>b.id===id)||{}).name||'';
+const isSales=e=>e&&e.department==='sales';
 function beep(n){if(!audio)return;for(let i=0;i<n;i++){const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start(audio.currentTime+i*.35);o.stop(audio.currentTime+i*.35+.2)}}
 function tick(){
   for(const c of document.querySelectorAll('[data-end]')){
@@ -279,19 +280,23 @@ async function load(){
           :myLeave.status==='off'?'يوم إجازة أسبوعية (OFF)':'مسجل غياب اليوم';
         box.append(el('div',msg,'card ok'));
       }
-      for(const x of open){
-        const c=el('div','','card busy big');
-        c.dataset.name='';
-        c.dataset.type=T[x.break_type][0];c.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;c.dataset.id=x.id;
-        box.append(c);
-      }
-      tick();
-      if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
-      else if(!myLeave)for(const [k,[n,d]] of Object.entries(T)){
-        const extra=carry(lastSessions,me.id);
-        if(k==='maghrib'&&extra)box.append(el('div','باقي لك من البريك السابق '+mmss(extra)+' وبينضاف على الجاي','card ok'));
-        const used=lastSessions.some(x=>x.employee_id===me.id&&x.workday===day&&x.break_type===k);
-        const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
+      if(isSales(me)){
+        box.append(el('div',myLeave?myLeave.label:'مداوم','card ok'));
+      }else{
+        for(const x of open){
+          const c=el('div','','card busy big');
+          c.dataset.name='';
+          c.dataset.type=T[x.break_type][0];c.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;c.dataset.id=x.id;
+          box.append(c);
+        }
+        tick();
+        if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
+        else if(!myLeave)for(const [k,[n,d]] of Object.entries(T)){
+          const extra=carry(lastSessions,me.id);
+          if(k==='maghrib'&&extra)box.append(el('div','باقي لك من البريك السابق '+mmss(extra)+' وبينضاف على الجاي','card ok'));
+          const used=lastSessions.some(x=>x.employee_id===me.id&&x.workday===day&&x.break_type===k);
+          const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
+        }
       }
       await renderTeamBreaks(box,lastSessions,day);
       tick();
@@ -310,7 +315,8 @@ function renderAttendancePanel(box,pool,day){
   const sel=document.createElement('select');
   for(const e of pool){
     const lv=resolveLeave(lastAtt,e.id,targetDay);
-    const o=el('option',e.full_name+' • '+(lv?lv.label:'مداوم'));
+    const baseLabel=isSales(e)?'مداوم':'مداوم';
+    const o=el('option',e.full_name+' • '+(lv?lv.label:baseLabel));
     o.value=e.id;
     if(e.id===selectedAttEmpId)o.selected=true;
     sel.append(o);
@@ -401,11 +407,12 @@ async function renderTeamBreaks(box,data,day){
   const peers=(mates||[]).filter(e=>e.id!==me.id&&e.is_active!==false);
   box.append(el('h3','وضع '+(D[me.department]||'القسم')+' الآن'));
   for(const e of peers){
-    const x=data.find(o=>o.employee_id===e.id&&!o.returned_at);
+    const sales=isSales(e);
+    const x=!sales?data.find(o=>o.employee_id===e.id&&!o.returned_at):null;
     const leave=!x?resolveLeave(lastAtt,e.id,day):null;
     const card=el('div','','emp'+(x?' busy':'')),head=el('div','','head'),who=el('span','','who');
     who.append(el('b',e.full_name),el('small',e.employee_no));
-    const pillText=x?'':leave?leave.label:'على الكاشير';
+    const pillText=x?'':leave?leave.label:(sales?'مداوم':'على الكاشير');
     const pill=el('span',pillText,'pill');
     if(leave){pill.style.background='#e8ecef';pill.style.color='#47657b'}
     if(x){pill.dataset.name='';pill.dataset.type=T[x.break_type][0];pill.dataset.end=+new Date(x.started_at)+x.allowed_seconds*1000;pill.dataset.id=x.id}
@@ -433,24 +440,30 @@ function buildActs(e,x,leave,day,left){
 }
 function renderStaff(box,data,open,canControl,day){
   const end=x=>+new Date(x.started_at)+x.allowed_seconds*1000;
-  const rank=e=>{const x=open.find(o=>o.employee_id===e.id);return x?(Date.now()>end(x)?0:1):2};
+  const rank=e=>{
+    if(isSales(e))return 2;
+    const x=open.find(o=>o.employee_id===e.id);
+    return x?(Date.now()>end(x)?0:1):2;
+  };
   const list=[...visibleStaff()].sort((a,b)=>rank(a)-rank(b));
   for(const e of list){
-    const x=open.find(o=>o.employee_id===e.id),left=carry(data,e.id);
+    const sales=isSales(e);
+    const x=!sales?open.find(o=>o.employee_id===e.id):null;
+    const left=!sales?carry(data,e.id):0;
     const leave=!x?resolveLeave(lastAtt,e.id,day):null;
     const card=el('div','','emp'+(x?' busy':''));
     card.dataset.empId=e.id;
-    const head=el(canControl?'button':'div','','head'),who=el('span','','who');
+    const head=el(canControl&&!sales?'button':'div','','head'),who=el('span','','who');
     const bTag=canAllBranches()&&branchFilter==='all'&&e.branch_id?' • '+branchName(e.branch_id):'';
     const deptTag=(isOwner()||isManager()||canAllBranches())?' • '+(D[e.department]||e.department):'';
     const leaveTag=leave&&leave.status==='annual'?` • سنوية ${leave.row.start_date} → ${leave.row.end_date}`:'';
     who.append(el('b',e.full_name),el('small',e.employee_no+bTag+deptTag+leaveTag+(left&&!x?' • له باقي '+mmss(left):'')));
-    const pillText=x?'':leave?leave.label:'على الكاشير';
+    const pillText=x?'':leave?leave.label:(sales?'مداوم':'على الكاشير');
     const pill=el('span',pillText,'pill');
     if(leave){pill.style.background='#e8ecef';pill.style.color='#47657b'}
     if(x){pill.dataset.name='';pill.dataset.type=T[x.break_type][0];pill.dataset.end=end(x);pill.dataset.id=x.id}
     head.append(el('span',e.full_name.trim().charAt(0),'av'),who,pill);
-    if(canControl)head.onclick=()=>{
+    if(canControl&&!sales)head.onclick=()=>{
       const prev=card.querySelector('.acts');
       if(openId===e.id){openId=null;if(prev)prev.remove();return}
       document.querySelectorAll('.emp .acts').forEach(a=>a.remove());
@@ -458,7 +471,7 @@ function renderStaff(box,data,open,canControl,day){
       card.append(buildActs(e,x,leave,day,left));
     };
     card.append(head);
-    if(canControl&&openId===e.id)card.append(buildActs(e,x,leave,day,left));
+    if(canControl&&!sales&&openId===e.id)card.append(buildActs(e,x,leave,day,left));
     box.append(card);
   }
 }

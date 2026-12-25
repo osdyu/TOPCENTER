@@ -120,10 +120,18 @@ function tick(){
 }
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 function carry(data,id){
-  const l=data
-    .filter(x=>x.employee_id===id&&x.returned_at&&x.workday===workday()&&x.returned_at!==x.started_at)
-    .sort((a,b)=>new Date(b.returned_at)-new Date(a.returned_at))[0];
-  return l?Math.max(0,l.allowed_seconds-Math.floor((new Date(l.returned_at)-new Date(l.started_at))/1000)):0;
+  const day=workday();
+  const list=data
+    .filter(x=>x.employee_id===id&&x.returned_at&&x.workday===day&&x.returned_at!==x.started_at)
+    .sort((a,b)=>new Date(b.returned_at)-new Date(a.returned_at));
+  const l=list[0];
+  if(!l)return 0;
+  const rem=Math.max(0,l.allowed_seconds-Math.floor((new Date(l.returned_at)-new Date(l.started_at))/1000));
+  if(l.break_type==='carry'){
+    const hasOpenCarry=data.some(x=>x.employee_id===id&&x.workday===day&&x.break_type==='carry'&&!x.returned_at);
+    return hasOpenCarry?0:rem;
+  }
+  return rem;
 }
 const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function workday(){return new Date(Date.now()-2*3600000).toISOString().slice(0,10)}

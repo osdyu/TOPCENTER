@@ -116,7 +116,7 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 <div id="rep"></div>
 </div>
 <button id="myBtn" hidden>تغيير رقمي السري</button><form id="my" hidden><input id="p1" type="password" placeholder="الرقم السري الجديد"><input id="p2" type="password" placeholder="أعد كتابته"><button>حفظ</button></form>
-<button id="notifBtn" hidden>تفعيل إشعارات التأخير</button>
+<button id="notifBtn" hidden>تفعيل إشعارات البريك والتأخير</button>
 <button id="out" hidden>خروج</button>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
 <script>
@@ -167,13 +167,14 @@ function enumerateDays(fromStr,toStr){
   return out;
 }
 function beep(n){if(!audio)return;for(let i=0;i<n;i++){const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start(audio.currentTime+i*.35);o.stop(audio.currentTime+i*.35+.2)}}
-async function notifyLate(text){
+async function notifyAlert(title,text,tag){
   if(!('Notification' in window)||Notification.permission!=='granted')return;
+  const opts={body:text,icon:'logo.WEBP',badge:'logo.WEBP',tag:tag||undefined,renotify:true};
   try{
     if(swReg&&swReg.showNotification){
-      await swReg.showNotification('تأخر بريك',{body:text,icon:'logo.WEBP',badge:'logo.WEBP'});
+      await swReg.showNotification(title,opts);
     }else{
-      new Notification('تأخر بريك',{body:text,icon:'logo.WEBP'});
+      new Notification(title,opts);
     }
   }catch(e){}
 }
@@ -182,7 +183,7 @@ function tick(){
     const left=Math.ceil((c.dataset.end-Date.now())/1000),a=Math.abs(left),t=Math.floor(a/60)+':'+String(a%60).padStart(2,'0');
     c.textContent=c.dataset.name+c.dataset.type+(c.classList.contains('big')?'\n':'، ')+(left>=0?'باقي ':'متأخر ')+t;
     c.classList.toggle('late',left<0);
-    if(left<0&&!warned.has(c.dataset.id)){warned.add(c.dataset.id);beep(5);notifyLate(c.textContent)}
+    if(left<0&&!warned.has(c.dataset.id)){warned.add(c.dataset.id);beep(5);notifyAlert('تأخر بريك',c.textContent,'late-'+c.dataset.id)}
   }
 }
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
@@ -581,7 +582,13 @@ async function load(){
       box.append(row);
       const ids=new Set(visibleOpen.map(x=>x.id)),fresh=seen?visibleOpen.filter(x=>!seen.has(x.id)):[];
       seen=ids;
-      if(fresh.length){$('note').textContent='طلع بريك: '+fresh.map(x=>x.profiles.full_name).join('، ');$('note').hidden=false;beep(2)}
+      if(fresh.length){
+        const names=fresh.map(x=>x.profiles.full_name).join('، ');
+        $('note').textContent='طلع بريك: '+names;$('note').hidden=false;beep(2);
+        for(const x of fresh){
+          notifyAlert('طلع بريك',`${x.profiles.full_name} — ${breakName(x.break_type)}`,'start-'+x.id);
+        }
+      }
       if(!ids.size)$('note').hidden=true;
       if(admin&&pool.length)renderAttendancePanel(box,pool,day);
       renderStaff(box,lastSessions,open,admin,day);
@@ -912,7 +919,7 @@ $('notifBtn').onclick=async()=>{
   const res=await Notification.requestPermission();
   if(res==='granted'){
     alert('تم تفعيل الإشعارات!');
-    notifyLate('تجربة: إشعارات التأخير شغالة على جهازك');
+    notifyAlert('تجربة','إشعارات البريك والتأخير شغالة على جهازك','test-notif');
   }else{
     alert('تم رفض الإشعارات — فعّلها من إعدادات الآيفون');
   }

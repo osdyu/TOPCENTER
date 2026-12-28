@@ -51,6 +51,8 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 .note-box b{display:block;color:#3774a0;margin-bottom:4px;font-size:.95rem}
 .note-box p{margin:0;white-space:pre-wrap;color:#1d3344;font-size:.92rem}
 .note-box textarea{min-height:68px;resize:vertical;margin:6px 0}
+.note-row{display:flex;gap:6px;margin:4px 0}
+.note-row select{margin:0;padding:8px;font-size:.86rem}
 .note-actions{display:flex;gap:8px}
 .note-actions button{margin:0;padding:9px 12px;font-size:.88rem}
 .note-actions .clear-note{background:#f1f5f8;color:#47657b;border-color:#cddde8;max-width:7rem}
@@ -112,7 +114,8 @@ const R={employee:'موظف',manager:'مدير',admin:'مشرف'};
 const WEEKDAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const CYCLE_START_DAY=19;
 const $=i=>document.getElementById(i);
-let emps=null,branches=[],branchNotes={},me=null,seen=null,audio=null,deptFilter='all',branchFilter='all',selectedAttEmpId=null,selectedAttDay=null,annualOpen=false,loading=false,busyAction=false,branchAlerted=false;
+let emps=null,branches=[],branchNotes=[],me=null,seen=null,audio=null,deptFilter='all',branchFilter='all',selectedAttEmpId=null,selectedAttDay=null,annualOpen=false,loading=false,busyAction=false,branchAlerted=false;
+let noteBranchId=null,noteDept='all';
 let lastSessions=[],lastOpen=[],lastAtt=[];
 const warned=new Set();
 const isOwner=()=>me&&me.role==='owner';
@@ -232,33 +235,85 @@ async function loadBranches(){
 async function loadBranchNotes(){
   const {data,error}=await db.from('branch_notes').select('*');
   if(error)return;
-  branchNotes={};
-  for(const row of (data||[]))branchNotes[row.branch_id]=row.note_text||'';
+  branchNotes=data||[];
+}
+
+function defaultNoteDept(){
+  if(isOwner())return 'all';
+  if(isAllDeptAdmin())return 'all';
+  return ['cashier','sales'].includes(me.department)?me.department:'all';
+}
+
+function getNoteText(branchId,dept){
+  const exact=branchNotes.find(r=>r.branch_id===branchId&&r.department===dept);
+  if(exact)return exact.note_text||'';
+  if(dept!=='all'){
+    const shared=branchNotes.find(r=>r.branch_id===branchId&&r.department==='all');
+    if(shared)return shared.note_text||'';
+  }
+  return '';
 }
 
 function renderNoteBox(){
   const box=$('noteBox');
   if(!me){box.hidden=true;return}
-  const targetBranchId=(canAllBranches()&&branchFilter!=='all')?branchFilter:(me.branch_id||(branches[0]&&branches[0].id));
-  const label=(canAllBranches()&&branchFilter==='all')?'ملاحظة كل الفروع':('ملاحظة '+(branchName(targetBranchId)||'الفرع'));
-  const currentText=branchNotes[targetBranchId]||'';
+  const writer=canWriteNotes();
+  const targetBranchId=writer
+    ?(isOwner()?(noteBranchId||(branchFilter!=='all'?branchFilter:(branches[0]&&branches[0].id))):me.branch_id)
+    :(canAllBranches()&&branchFilter!=='all'?branchFilter:(me.branch_id||(branches[0]&&branches[0].id)));
+  const targetDept=writer
+    ?(isOwner()?noteDept:(isAllDeptAdmin()?(noteDept||'all'):defaultNoteDept()))
+    :(me.department||'cashier');
+  noteBranchId=targetBranchId;
+  noteDept=targetDept;
+
+  const bLabel=branchName(targetBranchId)||(canAllBranches()&&branchFilter==='all'?'كل الفروع':'الفرع');
+  const dLabel=writer?D[targetDept]||targetDept:D[me.department]||'';
   box.textContent='';
   box.hidden=false;
-  box.append(el('b','📝 '+label));
-  if(canWriteNotes()){
+  box.append(el('b','📝 ملاحظة '+bLabel+(dLabel?' • '+dLabel:'')));
+
+  if(writer){
+    const row=el('div','','note-row');
+    if(isOwner()&&branches.length){
+      const bs=document.createElement('select');
+      for(const b of branches){const o=el('option',b.name);o.value=b.id;if(b.id===targetBranchId)o.selected=true;bs.append(o);}
+      bs.onchange=()=>{noteBranchId=bs.value;renderNoteBox()};
+      row.append(bs);
+    }
+    if(isOwner()||isAllDeptAdmin()){
+      const ds=document.createElement('select');
+      const opts=isOwner()
+        ?[['all','الكل (كاشيرات وبائعات)'],['cashier','الكاشيرات فقط'],['sales','البائعات فقط']]
+        :[['all','الكل (كاشيرات وبائعات)'],['cashier','الكاشيرات فقط'],['sales','البائعات فقط']];
+      for(const [v,t] of opts){const o=el('option',t);o.value=v;if(v===targetDept)o.selected=true;ds.append(o);}
+      ds.onchange=()=>{noteDept=ds.value;renderNoteBox()};
+      row.append(ds);
+    }
+    if(row.children.length)box.append(row);
+
+    const exactRow=branchNotes.find(r=>r.branch_id===targetBranchId&&r.department===targetDept);
     const ta=document.createElement('textarea');
-    ta.placeholder='اكتب ملاحظة تظهر للكاشيرات في هذا الفرع...';
-    ta.value=currentText;
+    ta.placeholder='اكتب ملاحظة لهذا الفرع والقسم...';
+    ta.value=exactRow?(exactRow.note_text||''):'';
+
     const actions=el('div','','note-actions');
     const saveB=el('button','حفظ الملاحظة');
     saveB.type='button';
     saveB.onclick=async()=>{
       if(!targetBranchId){alert('لا يوجد فرع محدد');return}
       saveB.disabled=true;
-      const {error}=await db.from('branch_notes').upsert({branch_id:targetBranchId,note_text:ta.value.trim(),updated_by:me.id,updated_at:new Date().toISOString()});
+      const {error}=await db.from('branch_notes').upsert({
+        branch_id:targetBranchId,
+        department:targetDept,
+        note_text:ta.value.trim(),
+        updated_by:me.id,
+        updated_at:new Date().toISOString()
+      },{onConflict:'branch_id,department'});
       saveB.disabled=false;
       if(error){alert('ما انحفظت الملاحظة: '+error.message);return}
-      branchNotes[targetBranchId]=ta.value.trim();
+      await loadBranchNotes();
+      renderNoteBox();
       alert('تم حفظ الملاحظة');
     };
     const clearB=el('button','مسح','clear-note');
@@ -266,16 +321,34 @@ function renderNoteBox(){
     clearB.onclick=async()=>{
       if(!targetBranchId)return;
       clearB.disabled=true;
-      const {error}=await db.from('branch_notes').upsert({branch_id:targetBranchId,note_text:'',updated_by:me.id,updated_at:new Date().toISOString()});
+      const {error}=await db.from('branch_notes').upsert({
+        branch_id:targetBranchId,
+        department:targetDept,
+        note_text:'',
+        updated_by:me.id,
+        updated_at:new Date().toISOString()
+      },{onConflict:'branch_id,department'});
       clearB.disabled=false;
       if(error){alert(error.message);return}
-      ta.value='';
-      branchNotes[targetBranchId]='';
+      await loadBranchNotes();
+      renderNoteBox();
     };
     actions.append(saveB,clearB);
     box.append(ta,actions);
   }else{
-    box.append(el('p',currentText||'لا توجد ملاحظات مسجلة حالياً'));
+    const visibleNotes=branchNotes.filter(r=>
+      r.note_text&&r.note_text.trim()&&
+      (canAllBranches()?(branchFilter==='all'||r.branch_id===branchFilter):r.branch_id===me.branch_id)
+      &&(me.department==='all'||r.department==='all'||r.department===me.department)
+    );
+    if(!visibleNotes.length){
+      box.append(el('p','لا توجد ملاحظات مسجلة حالياً'));
+    }else{
+      for(const n of visibleNotes){
+        const tag=(canAllBranches()&&branchFilter==='all'?branchName(n.branch_id)+' • ':'')+(n.department==='all'?'الكل':(D[n.department]||n.department));
+        box.append(el('p','['+tag+'] '+n.note_text));
+      }
+    }
   }
 }
 
@@ -352,7 +425,7 @@ async function load(){
           const o=el('option',b.name);o.value=b.id;bs.append(o);
         }
         bs.value=branches.some(b=>b.id===branchFilter)?branchFilter:'all';
-        bs.onchange=()=>{branchFilter=bs.value;selectedAttEmpId=null;load()};
+        bs.onchange=()=>{branchFilter=bs.value;selectedAttEmpId=null;if(isOwner())noteBranchId=bs.value==='all'?null:bs.value;load()};
         box.append(bs);
       }
       if(isOwner()||isManager()||canAllBranches()||allDeptAdmin){

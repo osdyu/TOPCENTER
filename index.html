@@ -561,7 +561,7 @@ function renderStaff(box,data,open,canControl,day){
     const card=el('div','','emp'+(x?' busy':''));
     card.dataset.empId=e.id;
     const head=el(canControl?'button':'div','','head'),who=el('span','','who');
-    const bTag=canAllBranches()&&branchFilter==='all'&&e.branch_id?' • '+branchName(e.branch_id):'';
+    const bTag=e.branch_id?' • '+branchName(e.branch_id):'';
     const deptTag=(isOwner()||isManager()||canAllBranches())?' • '+(D[e.department]||e.department):'';
     const leaveTag=leave&&leave.status==='annual'?` • سنوية ${leave.row.start_date} → ${leave.row.end_date}`:'';
     who.append(el('b',e.full_name),el('small',e.employee_no+bTag+deptTag+leaveTag+(left&&!x?' • له باقي '+mmss(left):'')));
@@ -601,7 +601,7 @@ async function employees(){
   const repList=emps.filter(e=>e.role==='employee');
   $('emp').textContent='';
   for(const e of repList){
-    const bn=canAllBranches()&&e.branch_id?' ('+branchName(e.branch_id)+')':'';
+    const bn=e.branch_id?' ('+branchName(e.branch_id)+')':'';
     const st=e.is_active===false?' [موقوف]':'';
     const o=el('option',e.full_name+' – '+e.employee_no+bn+st);
     o.value=e.id;$('emp').append(o);
@@ -610,7 +610,7 @@ async function employees(){
   $('who').textContent='';
   for(const e of emps){
     const tag=e.role!=='employee'?' ('+(R[e.role]||e.role)+')':'';
-    const bn=canAllBranches()&&e.branch_id?' • '+branchName(e.branch_id):'';
+    const bn=e.branch_id?' • '+branchName(e.branch_id):'';
     const allTag=e.can_view_all_branches?' ★':'';
     const st=e.is_active===false?' [موقوف]':'';
     const o=el('option',e.full_name+' – '+e.employee_no+tag+bn+allTag+st);
@@ -730,7 +730,15 @@ $('out').onclick=async()=>{$('out').disabled=true;
 $('add').onsubmit=async e=>{e.preventDefault();if(!isAdmin())return;
   const name=$('name').value.trim(),no=$('eno').value.trim(),pin=$('epin').value;
   const body={full_name:name,employee_no:no,pin};
-  if(isOwner()){body.role=$('erole').value;body.department=$('edept').value}
+  if(isOwner()){
+    body.role=$('erole').value;
+    body.department=$('edept').value;
+    body.branch_id=$('ebranch').value||null;
+  }else{
+    body.role='employee';
+    body.department=me.department;
+    body.branch_id=me.branch_id||null;
+  }
   const {data,error}=await db.functions.invoke('create-employee',{body});
   if(error||data?.error){const d=error&&error.context?await error.context.json().catch(()=>null):data;alert('ما انضاف: '+((d&&d.error)||error?.message||''));return}
   if(isOwner()){

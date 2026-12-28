@@ -101,7 +101,7 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 </form>
 </div>
 <h3>إضافة موظف</h3><form id="add"><input id="name" placeholder="الاسم"><input id="eno" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="epin" placeholder="رقم سري (6 خانات أو أكثر)"><select id="erole" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option><option value="all">الكل (كاشيرات وبائعات)</option></select><select id="ebranch" hidden></select><label id="eallWrap" class="chk-line" hidden><input type="checkbox" id="eall"> يشوف كل الفروع</label><button>أضف</button></form>
-<h3>تعديل أو إيقاف موظف</h3><form id="edit"><input id="whoSearch" class="search-in" type="search" placeholder="ابحث بالاسم أو الرقم الوظيفي أو الفرع..."><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option><option value="all">الكل (كاشيرات وبائعات)</option></select><select id="ebranch2" hidden></select><label id="eallWrap2" class="chk-line" hidden><input type="checkbox" id="eall2"> يشوف كل الفروع</label><label id="eoffWrap"><span style="display:block;font-size:.82rem;color:#6b8598;margin-top:4px">يوم الإجازة الأسبوعية الثابت (للمشرف والمالك فقط)</span><select id="eoff"><option value="">بدون يوم ثابت</option><option value="0">الأحد</option><option value="1">الاثنين</option><option value="2">الثلاثاء</option><option value="3">الأربعاء</option><option value="4">الخميس</option><option value="5">الجمعة</option><option value="6">السبت</option></select></label><label class="chk-line"><input type="checkbox" id="eactive" checked> نشط (إلغاء التحديد يوقف الموظف مع حفظ سجله)</label><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير نهائياً</button></form>
+<h3>تعديل أو إيقاف موظف</h3><form id="edit"><input id="whoSearch" class="search-in" type="search" placeholder="ابحث بالاسم أو الرقم الوظيفي أو الفرع..."><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option><option value="all">الكل (كاشيرات وبائعات)</option></select><select id="ebranch2" hidden></select><label id="eallWrap2" class="chk-line" hidden><input type="checkbox" id="eall2"> يشوف كل الفروع</label><label id="epushWrap" class="chk-line" hidden><input type="checkbox" id="epush"> السماح باستلام إشعارات الجوال (Push)</label><label id="eoffWrap"><span style="display:block;font-size:.82rem;color:#6b8598;margin-top:4px">يوم الإجازة الأسبوعية الثابت (للمشرف والمالك فقط)</span><select id="eoff"><option value="">بدون يوم ثابت</option><option value="0">الأحد</option><option value="1">الاثنين</option><option value="2">الثلاثاء</option><option value="3">الأربعاء</option><option value="4">الخميس</option><option value="5">الجمعة</option><option value="6">السبت</option></select></label><label class="chk-line"><input type="checkbox" id="eactive" checked> نشط (إلغاء التحديد يوقف الموظف مع حفظ سجله)</label><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير نهائياً</button></form>
 </div>
 <div id="repTab" hidden>
 <h3>تقرير الموظف (ملخص وإجازات وغياب)</h3>
@@ -116,11 +116,13 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 <div id="rep"></div>
 </div>
 <button id="myBtn" hidden>تغيير رقمي السري</button><form id="my" hidden><input id="p1" type="password" placeholder="الرقم السري الجديد"><input id="p2" type="password" placeholder="أعد كتابته"><button>حفظ</button></form>
-<button id="notifBtn" hidden>تفعيل إشعارات البريك والتأخير</button>
+<button id="notifBtn" hidden>تفعيل إشعارات الجوال (Push)</button>
 <button id="out" hidden>خروج</button>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
 <script>
-const db=supabase.createClient('https://tfnnopgqkbvbtqecloui.supabase.co','sb_publishable_nDHWkReS53fOgX724qy2Jw_QiIXShPf');
+const SUPABASE_URL='https://tfnnopgqkbvbtqecloui.supabase.co';
+const VAPID_PUBLIC_KEY='BH2JmYZduG0QIo_jGGXdaJJ7WJ6Iuqjqf8tlBprJbbWC4WW2PRG2gKpkw1uUOHwn9o8Em6Hlnq8-pflfqh0R9F8';
+const db=supabase.createClient(SUPABASE_URL,'sb_publishable_nDHWkReS53fOgX724qy2Jw_QiIXShPf');
 const T={maghrib:['بريك المغرب',15],isha:['بريك العشاء',15],heat:['البريك الحر',20]};
 const breakName=t=>T[t]?.[0]||(t==='carry'?'باقي البريك':t);
 const D={cashier:'الكاشيرات',sales:'البائعات',all:'الكاشيرات والبائعات'};
@@ -135,7 +137,7 @@ const prefs=readPrefs();
 let emps=null,branches=[],branchNotes=[],me=null,seen=null,audio=null,swReg=null,deptFilter=prefs.deptFilter||'all',branchFilter=prefs.branchFilter||'all',activeTab=prefs.activeTab||'app',boardSearch=prefs.boardSearch||'',selectedAttEmpId=null,selectedAttDay=null,annualOpen=false,loading=false,busyAction=false,branchAlerted=false;
 let noteBranchId=prefs.noteBranchId||null,noteDept=prefs.noteDept||'all';
 let lastSessions=[],lastOpen=[],lastAtt=[];
-const warned=new Set();
+const warned=new Set(),pushedLate=new Set();
 const norm=s=>String(s||'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').trim();
 const isOwner=()=>me&&me.role==='owner';
 const isAdmin=()=>me&&(me.role==='owner'||me.role==='admin');
@@ -144,6 +146,7 @@ const isAllDeptAdmin=()=>me&&me.role==='admin'&&me.department==='all';
 const canWriteNotes=()=>me&&['owner','admin','manager'].includes(me.role);
 const canAllBranches=()=>me&&(me.role==='owner'||me.can_view_all_branches===true);
 const canViewBoard=()=>isAdmin()||isManager();
+const canPushUi=()=>me&&(me.role==='owner'||me.can_receive_push===true);
 const branchObj=id=>branches.find(b=>b.id===id)||null;
 const branchName=id=>(branchObj(id)||{}).name||'';
 const branchBreaks=id=>{
@@ -155,6 +158,54 @@ const branchBreaks=id=>{
   };
 };
 const isSales=e=>e&&e.department==='sales';
+function urlBase64ToUint8Array(base64String){
+  const padding='='.repeat((4-base64String.length%4)%4);
+  const base64=(base64String+padding).replace(/-/g,'+').replace(/_/g,'/');
+  const rawData=atob(base64);
+  const out=new Uint8Array(rawData.length);
+  for(let i=0;i<rawData.length;i++)out[i]=rawData.charCodeAt(i);
+  return out;
+}
+async function subscribePush(){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)){
+    alert('الجهاز أو المتصفح لا يدعم Web Push — تأكد أنك فتحت التطبيق من الشاشة الرئيسية');
+    return false;
+  }
+  const perm=await Notification.requestPermission();
+  if(perm!=='granted'){
+    alert('تم رفض الإشعارات — فعّلها من إعدادات الآيفون');
+    return false;
+  }
+  const reg=swReg||await navigator.serviceWorker.ready;
+  swReg=reg;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub){
+    sub=await reg.pushManager.subscribe({
+      userVisibleOnly:true,
+      applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+    });
+  }
+  const json=sub.toJSON();
+  const {error}=await db.from('push_subscriptions').upsert({
+    user_id:me.id,
+    endpoint:json.endpoint,
+    p256dh:json.keys.p256dh,
+    auth:json.keys.auth
+  },{onConflict:'endpoint'});
+  if(error){alert('تعذر حفظ اشتراك الجوال: '+error.message);return false;}
+  return true;
+}
+async function triggerServerPush(title,body,tag,branchId){
+  try{
+    const {data:{session}}=await db.auth.getSession();
+    if(!session)return;
+    await fetch(`${SUPABASE_URL}/functions/v1/send-break-push`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},
+      body:JSON.stringify({title,body,tag,branch_id:branchId||null})
+    });
+  }catch(e){}
+}
 function dayOfWeekUTC(dayStr){
   const [y,m,d]=dayStr.split('-').map(Number);
   return new Date(Date.UTC(y,m-1,d)).getUTCDay();
@@ -183,7 +234,16 @@ function tick(){
     const left=Math.ceil((c.dataset.end-Date.now())/1000),a=Math.abs(left),t=Math.floor(a/60)+':'+String(a%60).padStart(2,'0');
     c.textContent=c.dataset.name+c.dataset.type+(c.classList.contains('big')?'\n':'، ')+(left>=0?'باقي ':'متأخر ')+t;
     c.classList.toggle('late',left<0);
-    if(left<0&&!warned.has(c.dataset.id)){warned.add(c.dataset.id);beep(5);notifyAlert('تأخر بريك',c.textContent,'late-'+c.dataset.id)}
+    const sid=c.dataset.id;
+    if(left<0&&sid&&!warned.has(sid)){
+      warned.add(sid);beep(5);
+      notifyAlert('تأخر بريك',c.textContent,'late-'+sid);
+      if(isAdmin()&&!pushedLate.has(sid)){
+        pushedLate.add(sid);
+        const sess=lastSessions.find(o=>o.id===sid);
+        triggerServerPush('تأخر بريك',c.textContent,'late-'+sid,sess?.profiles?.branch_id||null);
+      }
+    }
   }
 }
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
@@ -481,9 +541,10 @@ function populateStaffSelects(){
     const tag=e.role!=='employee'?' ('+(R[e.role]||e.role)+')':'';
     const bn=e.branch_id?' • '+branchName(e.branch_id):'';
     const allTag=e.can_view_all_branches?' ★':'';
+    const pushTag=e.can_receive_push?' 🔔':'';
     const offTag=(e.weekly_off_day!==null&&e.weekly_off_day!==undefined)?' • OFF:'+WEEKDAYS[e.weekly_off_day]:'';
     const st=e.is_active===false?' [موقوف]':'';
-    const o=el('option',e.full_name+' – '+e.employee_no+tag+bn+allTag+offTag+st);
+    const o=el('option',e.full_name+' – '+e.employee_no+tag+bn+allTag+pushTag+offTag+st);
     o.value=e.id;$('who').append(o);
   }
   if(prevWho&&whoFiltered.some(e=>e.id===prevWho))$('who').value=prevWho;
@@ -509,18 +570,19 @@ async function load(){
   try{
     const {data:{session}}=await db.auth.getSession();
     $('login').hidden=!!session;$('out').hidden=!session;
-    $('myBtn').hidden=!session;$('notifBtn').hidden=!session;
-    if(!session){$('app').textContent='';for(const i of ['tabs','repTab','staffTab','note','noteBox'])$(i).hidden=true;return}
+    $('myBtn').hidden=!session;
+    if(!session){$('notifBtn').hidden=true;$('app').textContent='';for(const i of ['tabs','repTab','staffTab','note','noteBox'])$(i).hidden=true;return}
     const p=await db.from('profiles').select('*').eq('id',session.user.id).single();
     if(p.error){$('app').textContent='تعذر تحميل الحساب: '+p.error.message;return}
     me=p.data;
+    $('notifBtn').hidden=!canPushUi();
     await Promise.all([loadBranches(),loadBranchNotes()]);
     const admin=isAdmin(),board=canViewBoard(),owner=isOwner(),allDeptAdmin=isAllDeptAdmin();
     $('branchBox').hidden=!owner;
     $('erole').hidden=$('erole2').hidden=$('edept2').hidden=!owner;
     $('edept').hidden=!(owner||allDeptAdmin);
     if(allDeptAdmin&&$('edept').value==='all')$('edept').value='cashier';
-    $('ebranch').hidden=$('ebranch2').hidden=$('eallWrap').hidden=$('eallWrap2').hidden=!owner;
+    $('ebranch').hidden=$('ebranch2').hidden=$('eallWrap').hidden=$('eallWrap2').hidden=$('epushWrap').hidden=!owner;
     $('eoffWrap').hidden=!admin;
     renderNoteBox();
     const day=workday();
@@ -586,7 +648,9 @@ async function load(){
         const names=fresh.map(x=>x.profiles.full_name).join('، ');
         $('note').textContent='طلع بريك: '+names;$('note').hidden=false;beep(2);
         for(const x of fresh){
-          notifyAlert('طلع بريك',`${x.profiles.full_name} — ${breakName(x.break_type)}`,'start-'+x.id);
+          const msg=`${x.profiles.full_name} — ${breakName(x.break_type)}`;
+          notifyAlert('طلع بريك',msg,'start-'+x.id);
+          if(admin)triggerServerPush('طلع بريك',msg,'start-'+x.id,x.profiles?.branch_id||null);
         }
       }
       if(!ids.size)$('note').hidden=true;
@@ -621,7 +685,11 @@ async function load(){
             const d=cfg[k]??T[k][1];
             if(k==='maghrib'&&extra)box.append(el('div','باقي لك من البريك السابق '+mmss(extra)+' وبينضاف على الجاي','card ok'));
             const used=lastSessions.some(x=>x.employee_id===me.id&&x.workday===day&&x.break_type===k);
-            const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
+            const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',async()=>{
+              const r=await db.rpc('start_break',{p_break_type:k});
+              if(!r.error)triggerServerPush('طلع بريك',`${me.full_name} — ${n}`,'start-'+me.id+'-'+Date.now(),me.branch_id||null);
+              return r;
+            });b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
           }
           const allUsed=Object.keys(T).every(k=>lastSessions.some(x=>x.employee_id===me.id&&x.workday===day&&x.break_type===k));
           if(allUsed&&extra>0){
@@ -915,13 +983,10 @@ $('my').onsubmit=async e=>{e.preventDefault();const p=$('p1').value;
   if(error){alert('ما تغير: '+error.message);return}
   e.target.reset();e.target.hidden=true;alert('تغير رقمك السري')};
 $('notifBtn').onclick=async()=>{
-  if(!('Notification' in window)){alert('المتصفح لا يدعم الإشعارات — تأكد أنك فتحت التطبيق من الشاشة الرئيسية');return}
-  const res=await Notification.requestPermission();
-  if(res==='granted'){
-    alert('تم تفعيل الإشعارات!');
+  const ok=await subscribePush();
+  if(ok){
+    alert('تم تفعيل إشعارات الجوال وربطها بحسابك!');
     notifyAlert('تجربة','إشعارات البريك والتأخير شغالة على جهازك','test-notif');
-  }else{
-    alert('تم رفض الإشعارات — فعّلها من إعدادات الآيفون');
   }
 };
 function fill(){
@@ -935,6 +1000,7 @@ function fill(){
     $('edept2').value=e.department||'cashier';
     if(e.branch_id)$('ebranch2').value=e.branch_id;
     $('eall2').checked=e.can_view_all_branches===true;
+    $('epush').checked=e.can_receive_push===true;
     $('eoff').value=(e.weekly_off_day!==null&&e.weekly_off_day!==undefined)?String(e.weekly_off_day):'';
   }
 }
@@ -955,11 +1021,12 @@ $('branchBreaksForm').onsubmit=async ev=>{ev.preventDefault();if(!isOwner())retu
   if(error){alert('ما انحفظت الأوقات: '+error.message);return}
   alert('تم حفظ أوقات بريكات الفرع');await loadBranches();load()};
 $('edit').onsubmit=async ev=>{ev.preventDefault();if(!isAdmin())return;
-  const id=$('who').value,name=$('ename').value.trim(),no=$('eno2').value.trim(),pin=$('newpin').value,role=$('erole2').value,dept=$('edept2').value,br=$('ebranch2').value||null,allB=$('eall2').checked,active=$('eactive').checked;
+  const id=$('who').value,name=$('ename').value.trim(),no=$('eno2').value.trim(),pin=$('newpin').value,role=$('erole2').value,dept=$('edept2').value,br=$('ebranch2').value||null,allB=$('eall2').checked,pushOk=$('epush').checked,active=$('eactive').checked;
   const offVal=$('eoff').value===''?null:+$('eoff').value;
   if(!id||!name||!/^[0-9]+$/.test(no)){alert('اكتب الاسم، والرقم الوظيفي أرقام إنجليزية');return}
   if(pin&&pin.length<6){alert('الرقم السري 6 خانات أو أكثر');return}
   let r=await db.rpc('admin_update_employee',isOwner()?{p_id:id,p_name:name,p_no:no,p_role:role,p_department:dept,p_branch_id:br,p_can_view_all_branches:allB}:{p_id:id,p_name:name,p_no:no});
+  if(!r.error&&isOwner())r=await db.rpc('owner_set_push_access',{p_id:id,p_allowed:pushOk});
   if(!r.error)r=await db.rpc('set_weekly_off_day',{p_employee_id:id,p_off_day:offVal});
   if(!r.error)r=await db.rpc('admin_set_active',{p_id:id,p_active:active});
   if(!r.error&&pin)r=await db.rpc('admin_set_pin',{p_id:id,p_pin:pin});

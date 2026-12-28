@@ -61,6 +61,9 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 .rep-sum .card{margin:0;padding:8px;text-align:center;border-right-width:5px}
 .rep-sum b{display:block;font-size:1.25rem;color:#3774a0}
 .rep-sum span{font-size:.78rem;color:#6b8598}
+.cfg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cfg-grid label{display:block;font-size:.78rem;color:#6b8598;margin-bottom:2px}
+.cfg-grid input{margin:0}
 </style></head><body>
 <header><img src="logo.WEBP" alt="شعار توب سنتر" onerror="this.remove()"><h2>بريكات الكاشيرات</h2><p>توب سنتر</p></header>
 <form id="login"><input id="no" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="pin" type="password" placeholder="الرقم السري"><button>دخول</button></form>
@@ -72,6 +75,16 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 <div id="branchBox" hidden>
 <h3>إضافة فرع</h3>
 <form id="addBranch"><input id="bname" placeholder="اسم الفرع (مثال: فرع العليا)"><button>إضافة فرع</button></form>
+<h3>أوقات بريكات الفروع (بالدقائق)</h3>
+<form id="branchBreaksForm">
+  <select id="cfgBranch"></select>
+  <div class="cfg-grid">
+    <div><label>المغرب</label><input id="cfgMaghrib" type="number" min="1" max="180" value="15"></div>
+    <div><label>العشاء</label><input id="cfgIsha" type="number" min="1" max="180" value="15"></div>
+    <div><label>الحر</label><input id="cfgHeat" type="number" min="1" max="180" value="20"></div>
+  </div>
+  <button>حفظ أوقات الفرع</button>
+</form>
 </div>
 <h3>إضافة موظف</h3><form id="add"><input id="name" placeholder="الاسم"><input id="eno" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="epin" placeholder="رقم سري (6 خانات أو أكثر)"><select id="erole" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><select id="ebranch" hidden></select><label id="eallWrap" class="chk-line" hidden><input type="checkbox" id="eall"> يشوف كل الفروع</label><button>أضف</button></form>
 <h3>تعديل أو إيقاف موظف</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><select id="ebranch2" hidden></select><label id="eallWrap2" class="chk-line" hidden><input type="checkbox" id="eall2"> يشوف كل الفروع</label><label class="chk-line"><input type="checkbox" id="eactive" checked> نشط (إلغاء التحديد يوقف الموظف مع حفظ سجله)</label><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير نهائياً</button></form>
@@ -107,7 +120,16 @@ const isManager=()=>me&&me.role==='manager';
 const canWriteNotes=()=>me&&['owner','admin','manager'].includes(me.role);
 const canAllBranches=()=>me&&(me.role==='owner'||me.can_view_all_branches===true);
 const canViewBoard=()=>isAdmin()||isManager();
-const branchName=id=>(branches.find(b=>b.id===id)||{}).name||'';
+const branchObj=id=>branches.find(b=>b.id===id)||null;
+const branchName=id=>(branchObj(id)||{}).name||'';
+const branchBreaks=id=>{
+  const b=branchObj(id);
+  return{
+    maghrib:+(b?.maghrib_minutes??T.maghrib[1]),
+    isha:+(b?.isha_minutes??T.isha[1]),
+    heat:+(b?.heat_minutes??T.heat[1])
+  };
+};
 const isSales=e=>e&&e.department==='sales';
 function beep(n){if(!audio)return;for(let i=0;i<n;i++){const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start(audio.currentTime+i*.35);o.stop(audio.currentTime+i*.35+.2)}}
 function tick(){
@@ -160,6 +182,14 @@ function getReportRange(){
 }
 function btn(text,fn){const b=el('button',text);b.onclick=async()=>{if(busyAction)return;busyAction=true;b.disabled=true;try{const {error}=await fn();if(error)alert(error.message);await load()}finally{busyAction=false}};return b}
 
+function fillBranchBreaksForm(){
+  const b=branchObj($('cfgBranch').value);
+  if(!b)return;
+  $('cfgMaghrib').value=b.maghrib_minutes??15;
+  $('cfgIsha').value=b.isha_minutes??15;
+  $('cfgHeat').value=b.heat_minutes??20;
+}
+
 async function loadBranches(){
   const {data,error}=await db.from('branches').select('*').order('name');
   if(error){
@@ -167,7 +197,7 @@ async function loadBranches(){
     return;
   }
   branches=data||[];
-  for(const id of ['ebranch','ebranch2']){
+  for(const id of ['ebranch','ebranch2','cfgBranch']){
     const s=$(id);if(!s)continue;
     const prev=s.value;
     s.textContent='';
@@ -176,10 +206,14 @@ async function loadBranches(){
       continue;
     }
     for(const b of branches){
-      const o=el('option',b.name);o.value=b.id;s.append(o);
+      const label=id==='cfgBranch'
+        ?`${b.name} (${b.maghrib_minutes??15}/${b.isha_minutes??15}/${b.heat_minutes??20})`
+        :b.name;
+      const o=el('option',label);o.value=b.id;s.append(o);
     }
     if(prev&&branches.some(b=>b.id===prev))s.value=prev;
   }
+  fillBranchBreaksForm();
 }
 
 async function loadBranchNotes(){
@@ -345,7 +379,9 @@ async function load(){
         if(open.length)box.append(btn('رجعت',()=>db.rpc('return_break')));
         else if(!myLeave){
           const extra=carry(lastSessions,me.id);
-          for(const [k,[n,d]] of Object.entries(T)){
+          const cfg=branchBreaks(me.branch_id);
+          for(const [k,[n]] of Object.entries(T)){
+            const d=cfg[k]??T[k][1];
             if(k==='maghrib'&&extra)box.append(el('div','باقي لك من البريك السابق '+mmss(extra)+' وبينضاف على الجاي','card ok'));
             const used=lastSessions.some(x=>x.employee_id===me.id&&x.workday===day&&x.break_type===k);
             const b=btn(used?n+' ✓':n+' ('+mmss(d*60+extra)+')',()=>db.rpc('start_break',{p_break_type:k}));b.disabled=used;if(used)b.style.opacity=.4;box.append(b);
@@ -490,8 +526,10 @@ function buildActs(e,x,leave,day,left){
   }else if(leave){
     acts.append(el('small','مسجل '+leave.label+' — غيّر حالته من الشريط بالأعلى'));
   }else{
+    const cfg=branchBreaks(e.branch_id);
     let allUsed=true;
-    for(const [k,[n,d]] of Object.entries(T)){
+    for(const [k,[n]] of Object.entries(T)){
+      const d=cfg[k]??T[k][1];
       const u=lastSessions.find(o=>o.employee_id===e.id&&o.workday===day&&o.break_type===k);
       if(u){
         act(n+' ✓ (فتحه من جديد)','ghost','فتح '+n+' مرة ثانية؟ بينمسح سجله','admin_cancel_break',{p_id:u.id});
@@ -653,11 +691,19 @@ function fill(){
   }
 }
 $('who').onchange=fill;
+$('cfgBranch').onchange=fillBranchBreaksForm;
 $('addBranch').onsubmit=async ev=>{ev.preventDefault();if(!isOwner())return;
   const name=$('bname').value.trim();if(!name)return;
   const {error}=await db.from('branches').insert({name});
   if(error){alert('ما انضاف الفرع: '+error.message);return}
   $('bname').value='';alert('تمت إضافة الفرع');await loadBranches();load()};
+$('branchBreaksForm').onsubmit=async ev=>{ev.preventDefault();if(!isOwner())return;
+  const bid=$('cfgBranch').value;
+  const m=+$('cfgMaghrib').value,i=+$('cfgIsha').value,h=+$('cfgHeat').value;
+  if(!bid||m<1||i<1||h<1){alert('أدخل أوقات صحيحة بالدقائق');return}
+  const {error}=await db.rpc('owner_set_branch_breaks',{p_branch_id:bid,p_maghrib:m,p_isha:i,p_heat:h});
+  if(error){alert('ما انحفظت الأوقات: '+error.message);return}
+  alert('تم حفظ أوقات بريكات الفرع');await loadBranches();load()};
 $('edit').onsubmit=async ev=>{ev.preventDefault();if(!isAdmin())return;
   const id=$('who').value,name=$('ename').value.trim(),no=$('eno2').value.trim(),pin=$('newpin').value,role=$('erole2').value,dept=$('edept2').value,br=$('ebranch2').value||null,allB=$('eall2').checked,active=$('eactive').checked;
   if(!id||!name||!/^[0-9]+$/.test(no)){alert('اكتب الاسم، والرقم الوظيفي أرقام إنجليزية');return}

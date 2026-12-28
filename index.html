@@ -214,6 +214,18 @@ function getReportRange(){
   const nextDay=fmtDate(new Date(Date.parse(to+'T00:00:00Z')+86400000));
   return{from,to,exclusiveTo:nextDay};
 }
+function autoFitSheet(ws,rows,minW=10,maxW=42){
+  if(!rows||!rows.length)return;
+  const headers=Object.keys(rows[0]);
+  ws['!cols']=headers.map(key=>{
+    let maxLen=String(key).length;
+    for(const r of rows){
+      const val=r[key]==null?'':String(r[key]);
+      if(val.length>maxLen)maxLen=val.length;
+    }
+    return{wch:Math.min(maxW,Math.max(minW,maxLen+4))};
+  });
+}
 function btn(text,fn){const b=el('button',text);b.onclick=async()=>{if(busyAction)return;busyAction=true;b.disabled=true;try{const {error}=await fn();if(error)alert(error.message);await load()}finally{busyAction=false}};return b}
 
 function applyTab(tabName){
@@ -1023,11 +1035,22 @@ $('xls').onclick=async()=>{
     const e=list.find(p=>p.id===x.employee_id)||{};
     return {'تاريخ التسجيل':x.workday,'الاسم':e.full_name||'','الرقم الوظيفي':e.employee_no||'','الفرع':branchName(e.branch_id),'الحالة':statusLabel(x.status),'النوع':x.weekly?'تلقائي أسبوعي':'مسجل','من':x.start_date||x.workday,'إلى':x.end_date||x.workday};
   });
+  const branchRows=[...branchGroups.values()];
+  const wsBranches=XLSX.utils.json_to_sheet(branchRows);
+  const wsSummary=XLSX.utils.json_to_sheet(sum);
+  const wsLates=XLSX.utils.json_to_sheet(latesSheet);
+  const wsAtt=XLSX.utils.json_to_sheet(attSheet);
+
+  autoFitSheet(wsBranches,branchRows,12,32);
+  autoFitSheet(wsSummary,sum,12,48);
+  autoFitSheet(wsLates,latesSheet,12,36);
+  autoFitSheet(wsAtt,attSheet,12,36);
+
   const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([...branchGroups.values()]),'ملخص_الفروع');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sum),'الملخص');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(latesSheet),'التأخيرات');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(attSheet),'الإجازات_والغياب');
+  XLSX.utils.book_append_sheet(wb,wsBranches,'ملخص_الفروع');
+  XLSX.utils.book_append_sheet(wb,wsSummary,'الملخص');
+  XLSX.utils.book_append_sheet(wb,wsLates,'التأخيرات');
+  XLSX.utils.book_append_sheet(wb,wsAtt,'الإجازات_والغياب');
   wb.Workbook={Views:[{RTL:true}]};
   const branchTag=(canAllBranches()&&branchFilter!=='all')?'-'+branchName(branchFilter):'';
   XLSX.writeFile(wb,`تقرير${branchTag}-${rng.from}_الى_${rng.to}.xlsx`);

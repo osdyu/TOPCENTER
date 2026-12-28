@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#3774a0"><link rel="apple-touch-icon" href="logo.WEBP"><title>بريكات الكاشيرات</title>
+<meta name="theme-color" content="#3774a0"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="logo.WEBP"><title>بريكات الكاشيرات</title>
 <style>
 body{font:16px/1.6 Tahoma,sans-serif;background:#eef2f1;color:#14302b;max-width:32rem;margin:auto;padding:16px}
 input,button,select,textarea{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:4px 0;border-radius:8px;border:1px solid #cfdbd8}
@@ -116,6 +116,7 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 <div id="rep"></div>
 </div>
 <button id="myBtn" hidden>تغيير رقمي السري</button><form id="my" hidden><input id="p1" type="password" placeholder="الرقم السري الجديد"><input id="p2" type="password" placeholder="أعد كتابته"><button>حفظ</button></form>
+<button id="notifBtn" hidden>تفعيل إشعارات التأخير</button>
 <button id="out" hidden>خروج</button>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
 <script>
@@ -131,7 +132,7 @@ const $=i=>document.getElementById(i);
 function readPrefs(){try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')||{}}catch(e){return{}}}
 function savePrefs(patch){try{localStorage.setItem(PREF_KEY,JSON.stringify({...readPrefs(),...patch}))}catch(e){}}
 const prefs=readPrefs();
-let emps=null,branches=[],branchNotes=[],me=null,seen=null,audio=null,deptFilter=prefs.deptFilter||'all',branchFilter=prefs.branchFilter||'all',activeTab=prefs.activeTab||'app',boardSearch=prefs.boardSearch||'',selectedAttEmpId=null,selectedAttDay=null,annualOpen=false,loading=false,busyAction=false,branchAlerted=false;
+let emps=null,branches=[],branchNotes=[],me=null,seen=null,audio=null,swReg=null,deptFilter=prefs.deptFilter||'all',branchFilter=prefs.branchFilter||'all',activeTab=prefs.activeTab||'app',boardSearch=prefs.boardSearch||'',selectedAttEmpId=null,selectedAttDay=null,annualOpen=false,loading=false,busyAction=false,branchAlerted=false;
 let noteBranchId=prefs.noteBranchId||null,noteDept=prefs.noteDept||'all';
 let lastSessions=[],lastOpen=[],lastAtt=[];
 const warned=new Set();
@@ -166,12 +167,22 @@ function enumerateDays(fromStr,toStr){
   return out;
 }
 function beep(n){if(!audio)return;for(let i=0;i<n;i++){const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start(audio.currentTime+i*.35);o.stop(audio.currentTime+i*.35+.2)}}
+async function notifyLate(text){
+  if(!('Notification' in window)||Notification.permission!=='granted')return;
+  try{
+    if(swReg&&swReg.showNotification){
+      await swReg.showNotification('تأخر بريك',{body:text,icon:'logo.WEBP',badge:'logo.WEBP'});
+    }else{
+      new Notification('تأخر بريك',{body:text,icon:'logo.WEBP'});
+    }
+  }catch(e){}
+}
 function tick(){
   for(const c of document.querySelectorAll('[data-end]')){
     const left=Math.ceil((c.dataset.end-Date.now())/1000),a=Math.abs(left),t=Math.floor(a/60)+':'+String(a%60).padStart(2,'0');
     c.textContent=c.dataset.name+c.dataset.type+(c.classList.contains('big')?'\n':'، ')+(left>=0?'باقي ':'متأخر ')+t;
     c.classList.toggle('late',left<0);
-    if(left<0&&!warned.has(c.dataset.id)){warned.add(c.dataset.id);beep(5)}
+    if(left<0&&!warned.has(c.dataset.id)){warned.add(c.dataset.id);beep(5);notifyLate(c.textContent)}
   }
 }
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
@@ -497,7 +508,7 @@ async function load(){
   try{
     const {data:{session}}=await db.auth.getSession();
     $('login').hidden=!!session;$('out').hidden=!session;
-    $('myBtn').hidden=!session;
+    $('myBtn').hidden=!session;$('notifBtn').hidden=!session;
     if(!session){$('app').textContent='';for(const i of ['tabs','repTab','staffTab','note','noteBox'])$(i).hidden=true;return}
     const p=await db.from('profiles').select('*').eq('id',session.user.id).single();
     if(p.error){$('app').textContent='تعذر تحميل الحساب: '+p.error.message;return}
@@ -896,6 +907,16 @@ $('my').onsubmit=async e=>{e.preventDefault();const p=$('p1').value;
   const {error}=await db.auth.updateUser({password:p});
   if(error){alert('ما تغير: '+error.message);return}
   e.target.reset();e.target.hidden=true;alert('تغير رقمك السري')};
+$('notifBtn').onclick=async()=>{
+  if(!('Notification' in window)){alert('المتصفح لا يدعم الإشعارات — تأكد أنك فتحت التطبيق من الشاشة الرئيسية');return}
+  const res=await Notification.requestPermission();
+  if(res==='granted'){
+    alert('تم تفعيل الإشعارات!');
+    notifyLate('تجربة: إشعارات التأخير شغالة على جهازك');
+  }else{
+    alert('تم رفض الإشعارات — فعّلها من إعدادات الآيفون');
+  }
+};
 function fill(){
   const e=(emps||[]).find(x=>x.id===$('who').value);
   $('ename').value=e?e.full_name:'';
@@ -1060,6 +1081,9 @@ db.channel('live')
   .on('postgres_changes',{event:'*',schema:'public',table:'attendance'},()=>{if(!loading&&!busyAction&&!openId)load()})
   .on('postgres_changes',{event:'*',schema:'public',table:'branch_notes'},()=>{if(!loading&&!busyAction&&!openId)loadBranchNotes().then(renderNoteBox)})
   .subscribe();
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(r=>swReg=r).catch(()=>{});
+}
 setInterval(()=>{if(me&&!openId&&!annualOpen&&!loading&&!busyAction)load()},20000);
 load();
 </script></body></html>

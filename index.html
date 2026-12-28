@@ -86,8 +86,8 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
   <button>حفظ أوقات الفرع</button>
 </form>
 </div>
-<h3>إضافة موظف</h3><form id="add"><input id="name" placeholder="الاسم"><input id="eno" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="epin" placeholder="رقم سري (6 خانات أو أكثر)"><select id="erole" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><select id="ebranch" hidden></select><label id="eallWrap" class="chk-line" hidden><input type="checkbox" id="eall"> يشوف كل الفروع</label><button>أضف</button></form>
-<h3>تعديل أو إيقاف موظف</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option></select><select id="ebranch2" hidden></select><label id="eallWrap2" class="chk-line" hidden><input type="checkbox" id="eall2"> يشوف كل الفروع</label><label class="chk-line"><input type="checkbox" id="eactive" checked> نشط (إلغاء التحديد يوقف الموظف مع حفظ سجله)</label><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير نهائياً</button></form>
+<h3>إضافة موظف</h3><form id="add"><input id="name" placeholder="الاسم"><input id="eno" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="epin" placeholder="رقم سري (6 خانات أو أكثر)"><select id="erole" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option><option value="all">الكل (كاشيرات وبائعات)</option></select><select id="ebranch" hidden></select><label id="eallWrap" class="chk-line" hidden><input type="checkbox" id="eall"> يشوف كل الفروع</label><button>أضف</button></form>
+<h3>تعديل أو إيقاف موظف</h3><form id="edit"><select id="who"></select><input id="ename" placeholder="الاسم"><input id="eno2" inputmode="numeric" placeholder="الرقم الوظيفي"><input id="newpin" placeholder="رقم سري جديد (اتركه فاضي لو ما يتغير)"><select id="erole2" hidden><option value="employee">موظف</option><option value="manager">مدير (متابعة وتقارير فقط)</option><option value="admin">مشرف</option></select><select id="edept2" hidden><option value="cashier">الكاشيرات</option><option value="sales">البائعات</option><option value="all">الكل (كاشيرات وبائعات)</option></select><select id="ebranch2" hidden></select><label id="eallWrap2" class="chk-line" hidden><input type="checkbox" id="eall2"> يشوف كل الفروع</label><label class="chk-line"><input type="checkbox" id="eactive" checked> نشط (إلغاء التحديد يوقف الموظف مع حفظ سجله)</label><button>حفظ التعديل</button><button type="button" id="del" style="background:#b3261e">مسح الكاشير نهائياً</button></form>
 </div>
 <div id="repTab" hidden>
 <h3>تقرير الموظف (ملخص وإجازات وغياب)</h3>
@@ -107,7 +107,7 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 const db=supabase.createClient('https://tfnnopgqkbvbtqecloui.supabase.co','sb_publishable_nDHWkReS53fOgX724qy2Jw_QiIXShPf');
 const T={maghrib:['بريك المغرب',15],isha:['بريك العشاء',15],heat:['البريك الحر',20]};
 const breakName=t=>T[t]?.[0]||(t==='carry'?'باقي البريك':t);
-const D={cashier:'الكاشيرات',sales:'البائعات'};
+const D={cashier:'الكاشيرات',sales:'البائعات',all:'الكاشيرات والبائعات'};
 const R={employee:'موظف',manager:'مدير',admin:'مشرف'};
 const CYCLE_START_DAY=19;
 const $=i=>document.getElementById(i);
@@ -117,6 +117,7 @@ const warned=new Set();
 const isOwner=()=>me&&me.role==='owner';
 const isAdmin=()=>me&&(me.role==='owner'||me.role==='admin');
 const isManager=()=>me&&me.role==='manager';
+const isAllDeptAdmin=()=>me&&me.role==='admin'&&me.department==='all';
 const canWriteNotes=()=>me&&['owner','admin','manager'].includes(me.role);
 const canAllBranches=()=>me&&(me.role==='owner'||me.can_view_all_branches===true);
 const canViewBoard=()=>isAdmin()||isManager();
@@ -293,9 +294,11 @@ async function load(){
     if(p.error){$('app').textContent='تعذر تحميل الحساب: '+p.error.message;return}
     me=p.data;
     await Promise.all([loadBranches(),loadBranchNotes()]);
-    const admin=isAdmin(),board=canViewBoard(),owner=isOwner();
+    const admin=isAdmin(),board=canViewBoard(),owner=isOwner(),allDeptAdmin=isAllDeptAdmin();
     $('branchBox').hidden=!owner;
-    $('erole').hidden=$('edept').hidden=$('erole2').hidden=$('edept2').hidden=!owner;
+    $('erole').hidden=$('erole2').hidden=$('edept2').hidden=!owner;
+    $('edept').hidden=!(owner||allDeptAdmin);
+    if(allDeptAdmin&&$('edept').value==='all')$('edept').value='cashier';
     $('ebranch').hidden=$('ebranch2').hidden=$('eallWrap').hidden=$('eallWrap2').hidden=!owner;
     renderNoteBox();
     const day=workday();
@@ -335,7 +338,7 @@ async function load(){
         bs.onchange=()=>{branchFilter=bs.value;selectedAttEmpId=null;load()};
         box.append(bs);
       }
-      if(isOwner()||isManager()||canAllBranches()){
+      if(isOwner()||isManager()||canAllBranches()||allDeptAdmin){
         const fl=el('div','','row tabs');
         for(const [k,lbl] of [['all','الكل'],['cashier',D.cashier],['sales',D.sales]]){
           const fb=el('button',lbl,deptFilter===k?'on':'');
@@ -491,7 +494,7 @@ function visibleStaff(){
   }else if(branchFilter!=='all'){
     list=list.filter(e=>e.branch_id===branchFilter);
   }
-  if(isOwner()||isManager()||canAllBranches()){
+  if(isOwner()||isManager()||canAllBranches()||isAllDeptAdmin()){
     return deptFilter==='all'?list:list.filter(e=>e.department===deptFilter);
   }
   return list.filter(e=>e.department===me.department);
@@ -562,7 +565,7 @@ function renderStaff(box,data,open,canControl,day){
     card.dataset.empId=e.id;
     const head=el(canControl?'button':'div','','head'),who=el('span','','who');
     const bTag=e.branch_id?' • '+branchName(e.branch_id):'';
-    const deptTag=(isOwner()||isManager()||canAllBranches())?' • '+(D[e.department]||e.department):'';
+    const deptTag=(isOwner()||isManager()||canAllBranches()||isAllDeptAdmin())?' • '+(D[e.department]||e.department):'';
     const leaveTag=leave&&leave.status==='annual'?` • سنوية ${leave.row.start_date} → ${leave.row.end_date}`:'';
     who.append(el('b',e.full_name),el('small',e.employee_no+bTag+deptTag+leaveTag+(left&&!x?' • له باقي '+mmss(left):'')));
     const pillText=x?'':leave?leave.label:(sales?'مداوم':'على الكاشير');
@@ -593,7 +596,10 @@ async function employees(){
   let q=db.from('profiles').select('*').neq('role','owner').order('full_name');
   if(!canAllBranches()){
     q=q.eq('branch_id',me.branch_id);
-    if(!isManager())q=q.eq('role','employee').eq('department',me.department);
+    if(!isManager()){
+      q=q.eq('role','employee');
+      if(me.department!=='all')q=q.eq('department',me.department);
+    }
   }
   const {data}=await q;
   emps=data||[];
@@ -734,6 +740,10 @@ $('add').onsubmit=async e=>{e.preventDefault();if(!isAdmin())return;
     body.role=$('erole').value;
     body.department=$('edept').value;
     body.branch_id=$('ebranch').value||null;
+  }else if(isAllDeptAdmin()){
+    body.role='employee';
+    body.department=['cashier','sales'].includes($('edept').value)?$('edept').value:'cashier';
+    body.branch_id=me.branch_id||null;
   }else{
     body.role='employee';
     body.department=me.department;

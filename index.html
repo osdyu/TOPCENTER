@@ -23,6 +23,17 @@ h3{color:#3774a0;border-right:5px solid #ee9a4a;padding-right:8px}
 .card{border-radius:14px;box-shadow:0 2px 10px #3774a01a;color:#1d3344}.row b{color:#3774a0}.late{color:#b3261e}
 #out{background:#fff;color:#3774a0}
 .search-in{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%236b8598' stroke-width='2.2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center;padding-left:38px}
+.owner-sum{background:#fff;border-radius:16px;padding:10px 12px;margin:10px 0;box-shadow:0 2px 12px #3774a018;border-right:5px solid #ee9a4a}
+.owner-sum-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.owner-sum-top b{color:#3774a0;font-size:.92rem}
+.reset-btn{width:auto;margin:0;padding:5px 10px;font-size:.78rem;background:#f1f5f8;color:#3774a0;border:1px solid #cddde8;border-radius:9px}
+.owner-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.owner-kpi{background:#f5f9fc;border-radius:10px;padding:6px;text-align:center}
+.owner-kpi b{display:block;font-size:1.1rem;color:#3774a0}
+.owner-kpi span{font-size:.74rem;color:#6b8598}
+.owner-branches{display:flex;flex-wrap:wrap;gap:6px}
+.owner-chip{background:#eef4f9;color:#1d3344;border-radius:99px;padding:4px 10px;font-size:.78rem;cursor:pointer;border:1px solid #d5e2eb}
+.owner-chip.on{background:#3774a0;color:#fff;border-color:#3774a0}
 .emp{background:#fff;border-radius:18px;margin:10px 0;box-shadow:0 2px 12px #3774a018;overflow:hidden;overflow-anchor:none}
 .emp .head{display:flex;gap:12px;align-items:center;background:none;border:0;color:#1d3344;text-align:right;margin:0;padding:12px}
 .av{width:42px;height:42px;border-radius:50%;background:#e4eff6;color:#3774a0;display:grid;place-items:center;flex:none}
@@ -115,9 +126,13 @@ const D={cashier:'الكاشيرات',sales:'البائعات',all:'الكاشي
 const R={employee:'موظف',manager:'مدير',admin:'مشرف'};
 const WEEKDAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const CYCLE_START_DAY=19;
+const PREF_KEY='topcenter_ui_prefs_v1';
 const $=i=>document.getElementById(i);
-let emps=null,branches=[],branchNotes=[],me=null,seen=null,audio=null,deptFilter='all',branchFilter='all',boardSearch='',selectedAttEmpId=null,selectedAttDay=null,annualOpen=false,loading=false,busyAction=false,branchAlerted=false;
-let noteBranchId=null,noteDept='all';
+function readPrefs(){try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')||{}}catch(e){return{}}}
+function savePrefs(patch){try{localStorage.setItem(PREF_KEY,JSON.stringify({...readPrefs(),...patch}))}catch(e){}}
+const prefs=readPrefs();
+let emps=null,branches=[],branchNotes=[],me=null,seen=null,audio=null,deptFilter=prefs.deptFilter||'all',branchFilter=prefs.branchFilter||'all',activeTab=prefs.activeTab||'app',boardSearch=prefs.boardSearch||'',selectedAttEmpId=null,selectedAttDay=null,annualOpen=false,loading=false,busyAction=false,branchAlerted=false;
+let noteBranchId=prefs.noteBranchId||null,noteDept=prefs.noteDept||'all';
 let lastSessions=[],lastOpen=[],lastAtt=[];
 const warned=new Set();
 const norm=s=>String(s||'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').trim();
@@ -201,6 +216,18 @@ function getReportRange(){
 }
 function btn(text,fn){const b=el('button',text);b.onclick=async()=>{if(busyAction)return;busyAction=true;b.disabled=true;try{const {error}=await fn();if(error)alert(error.message);await load()}finally{busyAction=false}};return b}
 
+function applyTab(tabName){
+  activeTab=tabName;
+  if(tabName==='staffTab'&&!isAdmin())activeTab='app';
+  for(const x of $('tabs').children){
+    const on=x.dataset.t===activeTab;
+    x.classList.toggle('on',on);
+    $(x.dataset.t).hidden=!on;
+  }
+  savePrefs({activeTab});
+  if(activeTab==='repTab'){if(!$('fromDate').value||!$('toDate').value)syncCycleInputs();report()}
+}
+
 function fillBranchBreaksForm(){
   const b=branchObj($('cfgBranch').value);
   if(!b)return;
@@ -271,14 +298,14 @@ function renderNoteBox(){
     if(isOwner()&&branches.length){
       const bs=document.createElement('select');
       for(const b of branches){const o=el('option',b.name);o.value=b.id;if(b.id===targetBranchId)o.selected=true;bs.append(o);}
-      bs.onchange=()=>{noteBranchId=bs.value;renderNoteBox()};
+      bs.onchange=()=>{noteBranchId=bs.value;savePrefs({noteBranchId});renderNoteBox()};
       row.append(bs);
     }
     if(isOwner()||isAllDeptAdmin()){
       const ds=document.createElement('select');
       const opts=[['all','الكل (كاشيرات وبائعات)'],['cashier','الكاشيرات فقط'],['sales','البائعات فقط']];
       for(const [v,t] of opts){const o=el('option',t);o.value=v;if(v===targetDept)o.selected=true;ds.append(o);}
-      ds.onchange=()=>{noteDept=ds.value;renderNoteBox()};
+      ds.onchange=()=>{noteDept=ds.value;savePrefs({noteDept});renderNoteBox()};
       row.append(ds);
     }
     if(row.children.length)box.append(row);
@@ -361,6 +388,60 @@ function resolveLeave(rows,empId,day,empObj=null){
   return null;
 }
 
+function renderOwnerSummary(box,day){
+  if(!isOwner()||!emps||!branches.length)return;
+  const activeStaff=emps.filter(e=>e.role==='employee'&&e.is_active!==false);
+  let onDuty=0,offCount=0,absentCount=0,sickCount=0;
+  const byBranch=branches.map(b=>{
+    const list=activeStaff.filter(e=>e.branch_id===b.id);
+    let bOff=0,bAbsent=0,bSick=0,bDuty=0;
+    for(const e of list){
+      const lv=resolveLeave(lastAtt,e.id,day,e);
+      if(!lv){bDuty++;onDuty++;}
+      else if(lv.status==='absent'){bAbsent++;absentCount++;}
+      else if(lv.status==='sick'){bSick++;sickCount++;}
+      else{bOff++;offCount++;}
+    }
+    return{id:b.id,name:b.name,duty:bDuty,off:bOff,absent:bAbsent,sick:bSick};
+  });
+
+  const wrap=el('div','','owner-sum');
+  const top=el('div','','owner-sum-top');
+  top.append(el('b','📊 ملخص الفروع اليوم ('+day+')'));
+  const reset=el('button','إعادة الفلاتر','reset-btn');
+  reset.type='button';
+  reset.onclick=()=>{
+    branchFilter='all';deptFilter='all';boardSearch='';
+    noteBranchId=branches[0]?.id||null;noteDept='all';
+    savePrefs({branchFilter,deptFilter,boardSearch,noteBranchId,noteDept});
+    load();
+  };
+  top.append(reset);
+  wrap.append(top);
+
+  const kpis=el('div','','owner-kpis');
+  for(const [lbl,val] of [['مداوم',onDuty],['OFF/سنوية',offCount],['مرضية',sickCount],['غياب',absentCount]]){
+    const k=el('div','','owner-kpi');
+    k.append(el('b',val),el('span',lbl));
+    kpis.append(k);
+  }
+  wrap.append(kpis);
+
+  const chips=el('div','','owner-branches');
+  const allChip=el('button','الكل ('+activeStaff.length+')','owner-chip'+(branchFilter==='all'?' on':''));
+  allChip.type='button';
+  allChip.onclick=()=>{branchFilter='all';savePrefs({branchFilter});load()};
+  chips.append(allChip);
+  for(const b of byBranch){
+    const ch=el('button',`${b.name}: ${b.duty} مداوم • ${b.off} OFF • ${b.absent} غياب`,'owner-chip'+(branchFilter===b.id?' on':''));
+    ch.type='button';
+    ch.onclick=()=>{branchFilter=b.id;noteBranchId=b.id;savePrefs({branchFilter,noteBranchId});load()};
+    chips.append(ch);
+  }
+  wrap.append(chips);
+  box.append(wrap);
+}
+
 function matchEmpSearch(e,query){
   const q=norm(query);
   if(!q)return true;
@@ -432,12 +513,7 @@ async function load(){
       $('tabs').hidden=false;
       const staffTabBtn=[...$('tabs').children].find(b=>b.dataset.t==='staffTab');
       if(staffTabBtn)staffTabBtn.hidden=!admin;
-      if(!admin&&!$('staffTab').hidden){
-        $('staffTab').hidden=true;
-        for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.t==='app');
-        $('app').hidden=false;
-        $('repTab').hidden=true;
-      }
+      applyTab(activeTab);
     }
     const box=$('app');box.textContent='';
     const myB=branchName(me.branch_id);
@@ -445,6 +521,7 @@ async function load(){
     const open=lastSessions.filter(x=>!x.returned_at&&(board||x.employee_id===me.id));
     lastOpen=open;
     if(board){
+      renderOwnerSummary(box,day);
       if(canAllBranches()&&branches.length>0){
         const bs=document.createElement('select');
         const allOpt=el('option','كل الفروع');allOpt.value='all';bs.append(allOpt);
@@ -452,14 +529,14 @@ async function load(){
           const o=el('option',b.name);o.value=b.id;bs.append(o);
         }
         bs.value=branches.some(b=>b.id===branchFilter)?branchFilter:'all';
-        bs.onchange=()=>{branchFilter=bs.value;selectedAttEmpId=null;if(isOwner())noteBranchId=bs.value==='all'?null:bs.value;load()};
+        bs.onchange=()=>{branchFilter=bs.value;selectedAttEmpId=null;if(isOwner())noteBranchId=bs.value==='all'?null:bs.value;savePrefs({branchFilter,noteBranchId});load()};
         box.append(bs);
       }
       if(isOwner()||isManager()||canAllBranches()||allDeptAdmin){
         const fl=el('div','','row tabs');
         for(const [k,lbl] of [['all','الكل'],['cashier',D.cashier],['sales',D.sales]]){
           const fb=el('button',lbl,deptFilter===k?'on':'');
-          fb.onclick=()=>{deptFilter=k;load()};
+          fb.onclick=()=>{deptFilter=k;savePrefs({deptFilter});load()};
           fl.append(fb);
         }
         box.append(fl);
@@ -470,7 +547,7 @@ async function load(){
       srch.className='search-in';
       srch.placeholder='ابحث بالاسم أو الرقم الوظيفي...';
       srch.value=boardSearch;
-      srch.oninput=()=>{boardSearch=srch.value;load()};
+      srch.oninput=()=>{boardSearch=srch.value;savePrefs({boardSearch});load()};
       box.append(srch);
 
       const pool=visibleStaff();
@@ -800,11 +877,7 @@ async function report(){
     box.append(el('div',`${x.workday} — ${lbl}${rangeTxt}`,'card'));
   }
 }
-for(const b of $('tabs').children)b.onclick=()=>{
-  if(b.dataset.t==='staffTab'&&!isAdmin())return;
-  for(const x of $('tabs').children){x.classList.toggle('on',x===b);$(x.dataset.t).hidden=x!==b}
-  if(b.dataset.t==='repTab'){if(!$('fromDate').value||!$('toDate').value)syncCycleInputs();report()}
-};
+for(const b of $('tabs').children)b.onclick=()=>applyTab(b.dataset.t);
 $('myBtn').onclick=()=>$('my').hidden=!$('my').hidden;
 $('my').onsubmit=async e=>{e.preventDefault();const p=$('p1').value;
   if(p.length<6||p!==$('p2').value){alert('لازم 6 خانات أو أكثر، والخانتين متطابقة');return}
